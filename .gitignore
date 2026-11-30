@@ -40,3 +40,6 @@ Thumbs.db
 .fleet/
 .vscode/*
 !.vscode/extensions.json
+
+# Agent skill installs (npx skills add)
+skills-lock.json
