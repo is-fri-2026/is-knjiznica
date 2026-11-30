@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Project API
+  title: Shelfie API
   version: 1.0.0
   description: |
-    Contract of the project's REST API. Keep it in sync with the implementation.
+    REST API of Shelfie, the system for small informal libraries. Keep it in sync with the implementation.
+    Errors are RFC 9457 Problem Details; a library the caller is not a member of answers 404.
 servers:
   - url: http://localhost:3000
     description: Local
@@ -15,64 +16,98 @@ paths:
     get:
       operationId: getHealth
       summary: Health check
+      tags: [Health]
       security: []
       responses:
         "200":
           description: Service is healthy
 
-  # Example resource — replace with your own.
-  /api/items:
+  /api/books:
     get:
-      operationId: listItems
-      summary: List items
+      operationId: searchMyCatalog
+      tags: [Catalogue]
+      summary: Search the catalogues of all my libraries
+      description: |
+        Story 1 across libraries. Searches every library the caller is a member of
+        (blocked members keep read access). Each book carries its `libraryId` and
+        "available X of Y". A `library` the caller is not a member of answers 404.
       parameters:
-        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
-        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - { name: q, in: query, description: "Title, author, ISBN or genre (typo tolerant)", schema: { type: string, maxLength: 200 } }
+        - { name: genre, in: query, schema: { type: string, maxLength: 60 } }
+        - { name: language, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: available, in: query, description: Only books with a copy on the shelf, schema: { type: string, enum: ["true", "false"] } }
+        - { name: sort, in: query, schema: { type: string, enum: [title, newest, relevance] } }
+        - $ref: "#/components/parameters/library"
       responses:
         "200":
-          description: A page of items
+          description: A page of books
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ItemPage" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-    post:
-      operationId: createItem
-      summary: Create an item
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ItemCreate" }
-      responses:
-        "201":
-          description: Created
-          headers:
-            Location: { schema: { type: string } }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Item" }
+              schema: { $ref: "#/components/schemas/BookSummaryPage" }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/items/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: integer } }
+  /api/genres:
     get:
-      operationId: getItem
-      summary: Get an item
+      operationId: listMyGenres
+      tags: [Catalogue]
+      summary: Genres with book counts over my libraries
+      parameters:
+        - $ref: "#/components/parameters/library"
       responses:
         "200":
-          description: The item
+          description: Genres, most books first
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Item" }
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GenreCount" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-    delete:
-      operationId: deleteItem
-      summary: Delete an item
+
+  /api/me/loans:
+    get:
+      operationId: listMyLoans
+      tags: [Loans]
+      summary: My loans in all my libraries
+      description: Story 4 across libraries. Only the caller's own loans; renewal is judged by each loan's own library rules.
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - { name: filter, in: query, schema: { type: string, enum: [active, overdue, returned, all], default: active } }
+        - $ref: "#/components/parameters/library"
       responses:
-        "204": { description: Deleted }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "200":
+          description: A page of loans
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoanPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/me/reservations:
+    get:
+      operationId: listMyReservations
+      tags: [Loans]
+      summary: My reservations in all my libraries
+      description: Story 5 across libraries. Only the caller's own reservations, with their place in the queue.
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - { name: filter, in: query, schema: { type: string, enum: [open, closed, all], default: open } }
+        - $ref: "#/components/parameters/library"
+      responses:
+        "200":
+          description: A page of reservations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReservationPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
 components:
@@ -81,27 +116,134 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Access token from POST /api/auth/token (mobile app, agent)
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: nuxt-auth-session
+      description: Sealed session cookie set by POST /api/auth/login (web)
+
+  parameters:
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    library: { name: library, in: query, description: "Only this library (must be one of the caller's)", schema: { type: integer, minimum: 1 } }
 
   schemas:
-    Item:
+    BookSummary:
       type: object
-      required: [id, name]
+      required: [id, title, authors, libraryId, totalCopies, availableCopies, queueLength]
       properties:
         id: { type: integer }
-        name: { type: string }
-    ItemCreate:
+        libraryId: { type: integer, description: Library the book belongs to }
+        isbn: { type: [string, "null"] }
+        title: { type: string }
+        authors: { type: string }
+        genre: { type: [string, "null"] }
+        language: { type: [string, "null"] }
+        publishedYear: { type: [integer, "null"] }
+        coverUrl: { type: [string, "null"] }
+        totalCopies: { type: integer, description: Copies that can be lent (not lost or withdrawn) }
+        availableCopies: { type: integer }
+        queueLength: { type: integer, description: Members waiting }
+        myLoanDueAt: { type: [string, "null"], format: date-time }
+        myReservation:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/ReservationStatus" }
+                position: { type: [integer, "null"] }
+                readyUntil: { type: [string, "null"], format: date-time }
+    GenreCount:
       type: object
-      required: [name]
+      required: [genre, count]
       properties:
-        name: { type: string, minLength: 1, maxLength: 100 }
-    ItemPage:
+        genre: { type: string }
+        count: { type: integer }
+    BookRef:
       type: object
-      required: [items, total, page, pageSize]
+      required: [id, title, authors]
       properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Item" } }
+        id: { type: integer }
+        title: { type: string }
+        authors: { type: string }
+        genre: { type: [string, "null"] }
+    Loan:
+      type: object
+      required: [id, libraryId, copyId, copyLabel, book, user, checkedOutAt, dueAt, renewCount, overdue, daysOverdue, canRenew]
+      properties:
+        id: { type: integer }
+        libraryId: { type: integer }
+        copyId: { type: integer }
+        copyLabel: { type: string }
+        book: { $ref: "#/components/schemas/BookRef" }
+        user:
+          type: object
+          required: [id, name, email]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            email: { type: string, format: email }
+        checkedOutAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        returnedAt: { type: [string, "null"], format: date-time }
+        renewCount: { type: integer }
+        overdue: { type: boolean }
+        daysOverdue: { type: integer }
+        canRenew: { type: boolean }
+        renewBlockedReason: { type: [string, "null"], description: Why renewing is refused right now }
+    ReservationStatus:
+      type: string
+      enum: [waiting, ready, fulfilled, cancelled, expired]
+    Reservation:
+      type: object
+      required: [id, libraryId, book, user, status, createdAt]
+      properties:
+        id: { type: integer }
+        libraryId: { type: integer }
+        book: { $ref: "#/components/schemas/BookRef" }
+        user:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+        status: { $ref: "#/components/schemas/ReservationStatus" }
+        position: { type: [integer, "null"], description: Place among waiting members (waiting only) }
+        createdAt: { type: string, format: date-time }
+        readyAt: { type: [string, "null"], format: date-time }
+        readyUntil: { type: [string, "null"], format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        copyLabel: { type: [string, "null"] }
+    PageMeta:
+      type: object
+      required: [total, page, pageSize]
+      properties:
         total: { type: integer }
         page: { type: integer }
         pageSize: { type: integer }
+    BookSummaryPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/BookSummary" } }
+    LoanPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Loan" } }
+    ReservationPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Reservation" } }
     ProblemDetails:
       type: object
       description: RFC 9457 Problem Details
@@ -139,4 +281,5 @@ components:
           schema: { $ref: "#/components/schemas/ProblemDetails" }
 
 security:
+  - cookieAuth: []
   - bearerAuth: []

@@ -24,6 +24,7 @@ Vloga velja **za posamezno knjižnico** (`MEMBERSHIP.role`): `member` ⊂ `curat
 - **Nečlan** dobi pri vseh pravicah knjižnice **404** (knjižnica ostane skrita), član brez vloge **403**.
 - Blokiran skrbnik/admin izgubi vse pravice skrbnika, dokler ni odblokiran. Nihče ne more blokirati sebe.
 - Zadnjega aktivnega admina ni mogoče odstraniti, degradirati ali blokirati (sprožilec `library_has_admin`).
+- **Pogledi čez vse knjižnice** (`GET /api/books`, `/api/genres`, `/api/me/loans`, `/api/me/reservations`) zajemajo samo knjižnice, katerih član je klicatelj (tudi blokiran, ker obdrži pravico branja), in samo njegove lastne izposoje in rezervacije. Filter `?library=` na knjižnico, katere član ni, vrne **404**. Pravilo je v `server/services/my-libraries.ts`.
 
 ## Uporaba na strežniku
 ```ts

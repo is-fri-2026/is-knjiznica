@@ -57,6 +57,8 @@ export interface BookSummaryDto {
   language: string | null
   publishedYear: number | null
   coverUrl: string | null
+  /** The library the book belongs to (the cross-library catalogue mixes several). */
+  libraryId: number
   /** Copies that can be lent (excludes lost and withdrawn). */
   totalCopies: number
   availableCopies: number

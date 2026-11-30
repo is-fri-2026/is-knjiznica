@@ -2,15 +2,19 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } fro
 import type { LoanDto, ReservationDto, ReservationStatus } from '#shared/types/dto'
 import { books, copies, libraries, loans, memberships, reservations, users } from '../db/schema'
 import { notFound } from '../utils/problem'
-import { type AnyDb, daysOverdue, iso, isoOrNull } from './common'
+import { type AnyDb, type LibraryScope, daysOverdue, inLibraries, iso, isoOrNull } from './common'
 import { renewBlockedReason } from './circulation'
 
 export type LoanFilter = 'active' | 'overdue' | 'returned' | 'all'
 
-/** Story 4 + 7: loans of one member or of the whole library (curators). */
-export async function listLoans(db: AnyDb, libraryId: number, opts: { userId?: number, loanId?: number, filter: LoanFilter, limit: number, offset: number }) {
+/**
+ * Story 4 + 7: loans of one member or of the whole library (curators).
+ * `scope` may also be several libraries (a member's loans everywhere); each loan
+ * is judged by the rules of its own library.
+ */
+export async function listLoans(db: AnyDb, scope: LibraryScope, opts: { userId?: number, loanId?: number, filter: LoanFilter, limit: number, offset: number }) {
   const now = new Date()
-  const conditions: SQL[] = [eq(loans.libraryId, libraryId)]
+  const conditions: SQL[] = [inLibraries(loans.libraryId, scope)]
   if (opts.userId !== undefined) conditions.push(eq(loans.userId, opts.userId))
   if (opts.loanId !== undefined) conditions.push(eq(loans.id, opts.loanId))
   if (opts.filter === 'active') conditions.push(isNull(loans.returnedAt))
@@ -19,7 +23,7 @@ export async function listLoans(db: AnyDb, libraryId: number, opts: { userId?: n
   const where = and(...conditions)
 
   const order = opts.filter === 'returned' ? [desc(loans.returnedAt)] : [asc(loans.dueAt)]
-  const [rows, total, [library]] = await Promise.all([
+  const [rows, total, libraryRows] = await Promise.all([
     db.select({
       loan: loans,
       copyLabel: copies.label,
@@ -34,12 +38,13 @@ export async function listLoans(db: AnyDb, libraryId: number, opts: { userId?: n
       .leftJoin(memberships, and(eq(memberships.userId, loans.userId), eq(memberships.libraryId, loans.libraryId)))
       .where(where).orderBy(...order, asc(loans.id)).limit(opts.limit).offset(opts.offset),
     db.$count(loans, where),
-    db.select().from(libraries).where(eq(libraries.id, libraryId)).limit(1),
+    db.select().from(libraries).where(inLibraries(libraries.id, scope)),
   ])
-  if (!library) throw notFound('Te knjižnice ni.')
+  if (!Array.isArray(scope) && !libraryRows.length) throw notFound('Te knjižnice ni.')
+  const rules = new Map(libraryRows.map(l => [l.id, l]))
 
   const items: LoanDto[] = rows.map(({ loan, copyLabel, book, user, memberStatus, waiting }) => {
-    const reason = renewBlockedReason(loan, library, Number(waiting) > 0, memberStatus !== 'active', now)
+    const reason = renewBlockedReason(loan, rules.get(loan.libraryId)!, Number(waiting) > 0, memberStatus !== 'active', now)
     return {
       id: loan.id,
       libraryId: loan.libraryId,
@@ -69,8 +74,8 @@ export async function getLoanDto(db: AnyDb, libraryId: number, loanId: number) {
 export type ReservationFilter = 'open' | 'closed' | 'all'
 
 /** Story 5: a member's reservations (with queue position) or all open ones (curators). */
-export async function listReservations(db: AnyDb, libraryId: number, opts: { userId?: number, filter: ReservationFilter, limit: number, offset: number }) {
-  const conditions: SQL[] = [eq(reservations.libraryId, libraryId)]
+export async function listReservations(db: AnyDb, scope: LibraryScope, opts: { userId?: number, filter: ReservationFilter, limit: number, offset: number }) {
+  const conditions: SQL[] = [inLibraries(reservations.libraryId, scope)]
   if (opts.userId !== undefined) conditions.push(eq(reservations.userId, opts.userId))
   const open: ReservationStatus[] = ['waiting', 'ready']
   if (opts.filter === 'open') conditions.push(inArray(reservations.status, open))

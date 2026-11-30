@@ -5,7 +5,7 @@ import type { LibraryAccess } from '#shared/utils/abilities'
 import { books, copies, libraries, loans, memberships, reservations, users } from '../db/schema'
 import type { BookRow, CopyStatus } from '../db/schema'
 import { conflict, notFound } from '../utils/problem'
-import { type AnyDb, iso, isoOrNull } from './common'
+import { type AnyDb, type LibraryScope, inLibraries, iso, isoOrNull } from './common'
 import { releaseCopy, renewBlockedReason, reserveBlockedReason } from './circulation'
 
 export interface BookSearch {
@@ -32,6 +32,7 @@ function summaryColumns(userId: number) {
     language: books.language,
     publishedYear: books.publishedYear,
     coverUrl: books.coverUrl,
+    libraryId: books.libraryId,
     totalCopies: sql<number>`(select count(*)::int from copies c where c.book_id = ${BOOK_ID} and c.status in ('available','on_loan','on_hold'))`,
     availableCopies: sql<number>`(select count(*)::int from copies c where c.book_id = ${BOOK_ID} and c.status = 'available')`,
     queueLength: sql<number>`(select count(*)::int from reservations r where r.book_id = ${BOOK_ID} and r.status = 'waiting')`,
@@ -49,6 +50,7 @@ type SummaryRow = {
   language: string | null
   publishedYear: number | null
   coverUrl: string | null
+  libraryId: number
   totalCopies: number
   availableCopies: number
   queueLength: number
@@ -90,9 +92,12 @@ async function toSummaries(db: AnyDb, rows: SummaryRow[]): Promise<BookSummaryDt
 /** Normalises an ISBN typed with dashes or spaces. */
 export const cleanIsbn = (isbn: string) => isbn.replace(/[\s-]/g, '').toUpperCase()
 
-/** Story 1: keyword search over title, authors, ISBN, genre and description, typo tolerant. */
-export async function searchBooks(db: AnyDb, libraryId: number, userId: number, search: BookSearch) {
-  const conditions: SQL[] = [eq(books.libraryId, libraryId)]
+/**
+ * Story 1: keyword search over title, authors, ISBN, genre and description, typo tolerant.
+ * `scope` is one library, or the caller's libraries for the cross-library catalogue.
+ */
+export async function searchBooks(db: AnyDb, scope: LibraryScope, userId: number, search: BookSearch) {
+  const conditions: SQL[] = [inLibraries(books.libraryId, scope)]
   const q = search.q?.trim().toLowerCase()
   let relevance: SQL<number> | undefined
 
@@ -126,9 +131,9 @@ export async function searchBooks(db: AnyDb, libraryId: number, userId: number, 
 }
 
 /** Distinct genres with counts, for the catalogue rows and filters. */
-export async function listGenres(db: AnyDb, libraryId: number) {
+export async function listGenres(db: AnyDb, scope: LibraryScope) {
   const rows = await db.select({ genre: books.genre, count: sql<number>`count(*)::int` })
-    .from(books).where(and(eq(books.libraryId, libraryId), isNotNull(books.genre)))
+    .from(books).where(and(inLibraries(books.libraryId, scope), isNotNull(books.genre)))
     .groupBy(books.genre).orderBy(desc(sql`count(*)`), asc(books.genre))
   return rows.map(r => ({ genre: r.genre!, count: Number(r.count) }))
 }
