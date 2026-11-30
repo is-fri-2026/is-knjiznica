@@ -49,6 +49,8 @@ Oblika: *Kot <vloga> želim <cilj>, da <korist>.* Prioriteta (MoSCoW): **M** —
 | 12 | Kot **član** želim prejeti obvestilo, ko je moja rezervirana knjiga pripravljena ali ko se izteka rok izposoje, da ne zamudim prevzema ali roka vračila. | C | final | #13 |
 | 13 | Kot **skrbnik** želim zbirko uvoziti iz preglednice (CSV), da mi obstoječih knjig ni treba vnašati ročno. | C | final | #14 |
 
+> **Sprememba (30. 11. 2026):** zgodba 9 (skeniranje ISBN) se združi z zgodbo 10 v **AI iskanje**: član knjigo opiše z besedilom, prilepi sliko ali jo poslikaj s kamero telefona, iskanje pa najde točno to knjigo v vseh njegovih knjižnicah. Kamera tako pokrije namen zgodbe 9 (pred polico takoj vidiš razpoložljivost in rezerviraš). Issue #10 ostane odprt do končne različice.
+
 **Won't (zavestno izven obsega):**
 - Povezava s COBISS — ciljamo zbirke, ki niso v COBISS.
 - Zamudnine in spletna plačila — prostovoljne knjižnice ne pobirajo denarja; namesto tega blokada izposoje ob zamudi.

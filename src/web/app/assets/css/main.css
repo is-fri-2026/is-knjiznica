@@ -1,0 +1,152 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/*
+ * Shelfie: a night library drawn as a 2D anime background, browsed like a title wall.
+ * Ink-indigo ground, cel-coloured covers, one hot-pink focus colour, and status
+ * colours that each mean exactly one thing (yellow = "your copy is waiting").
+ */
+@theme static {
+  --font-sans: "Zen Kaku Gothic New", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Night ink: violet-tinted neutrals. */
+  --color-ink-50: #f4f2ff;
+  --color-ink-100: #e8e5f8;
+  --color-ink-200: #cfcae8;
+  --color-ink-300: #b0a9d2;
+  --color-ink-400: #8e86b6;
+  --color-ink-500: #6e6694;
+  --color-ink-600: #534c77;
+  --color-ink-700: #3b355b;
+  --color-ink-800: #272243;
+  --color-ink-900: #1a1630;
+  --color-ink-950: #0f0c1d;
+
+  /* Sakura: focus and primary action only. */
+  --color-sakura-50: #fff0f5;
+  --color-sakura-100: #ffe0ec;
+  --color-sakura-200: #ffc2d9;
+  --color-sakura-300: #ff94bb;
+  --color-sakura-400: #ff6a9f;
+  --color-sakura-500: #ff4f8b;
+  --color-sakura-600: #ed2a6c;
+  --color-sakura-700: #c81a56;
+  --color-sakura-800: #a51849;
+  --color-sakura-900: #891a41;
+  --color-sakura-950: #4e0821;
+
+  /* Status: one meaning each. */
+  --color-mint: #3ee0a8;   /* on the shelf, you can take it */
+  --color-sky: #6cc7ff;    /* queue / waiting */
+  --color-sun: #ffd23f;    /* a copy is held for YOU */
+  --color-ember: #ff5a4e;  /* overdue, blocked */
+  --color-paper: #f6f3ea;  /* page edges inside covers */
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  --ui-radius: 0.5rem;
+  /* Ambient light of the wall; the focused cover repaints it. */
+  --ambient: #8b7cff;
+}
+
+.dark {
+  --ui-bg: var(--color-ink-950);
+  --ui-bg-muted: var(--color-ink-900);
+  --ui-bg-elevated: var(--color-ink-900);
+  --ui-bg-accented: var(--color-ink-800);
+  --ui-border: var(--color-ink-800);
+  --ui-border-muted: var(--color-ink-800);
+  --ui-border-accented: var(--color-ink-700);
+  --ui-text: var(--color-ink-100);
+  --ui-text-toned: var(--color-ink-200);
+  --ui-text-muted: var(--color-ink-300);
+  --ui-text-dimmed: var(--color-ink-400);
+  --ui-text-highlighted: #fff;
+  --ui-text-inverted: var(--color-ink-950);
+  --ui-primary: var(--color-sakura-500);
+}
+
+@layer base {
+  html {
+    background: var(--color-ink-950);
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-ink-950);
+    color: var(--ui-text);
+    font-feature-settings: "palt" 0;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--color-sakura-500);
+    color: var(--color-ink-950);
+  }
+  input, textarea {
+    caret-color: var(--color-sakura-400);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-sakura-400);
+    outline-offset: 2px;
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-700) transparent;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--color-ink-700); border-radius: 99px; border: 3px solid var(--color-ink-950); }
+  ::-webkit-scrollbar-track { background: transparent; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Screentone: the halftone dots of manga print. */
+@utility screentone {
+  background-image: radial-gradient(color-mix(in oklab, currentColor 32%, transparent) 1.1px, transparent 1.35px);
+  background-size: 6px 6px;
+}
+
+/* Outlined giant numerals for queue positions. */
+@utility numeral-outline {
+  font-family: var(--font-display);
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 2px currentColor;
+  paint-order: stroke fill;
+  line-height: 0.8;
+}
+
+/* Filter chips (catalogue, my loans): pill toggles in a row that scrolls sideways on phones. */
+@layer components {
+  .chips { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.45rem; flex-shrink: 0;
+    border: 2px solid var(--color-ink-800); border-radius: 999px; padding: 0.3rem 0.85rem;
+    font-size: 0.875rem; font-weight: 700; color: var(--color-ink-100); background: var(--color-ink-900);
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, scale 150ms var(--ease-out-expo);
+  }
+  .chip:hover { border-color: var(--color-ink-600); }
+  .chip:active { scale: 0.97; }
+  .chip.on { background: var(--color-ink-50); border-color: var(--color-ink-50); color: var(--color-ink-950); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

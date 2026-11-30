@@ -6,11 +6,40 @@ appsettings.*.local.json
 secrets.json
 local.properties
 
+# Dependencies
+node_modules/
+
+# Nuxt / Nitro build output and caches
+.output/
+.nuxt/
+.nitro/
+.data/
+.cache/
+dist/
+*.tsbuildinfo
+.eslintcache
+coverage/
+
+# Logs
+logs/
+*.log
+
+# Local tool state (per developer, not needed to build or run the project)
+.claude/
+CLAUDE.local.md
+.codex/
+.cursor/
+.zed/
+.impeccable/
+.neon
+
 # OS / editor
 .DS_Store
 Thumbs.db
 .idea/
+.fleet/
 .vscode/*
 !.vscode/extensions.json
 
-# Add your stack's build output below (bin/, obj/, node_modules/, __pycache__/, build/, …)
+# Agent skill installs (npx skills add)
+skills-lock.json

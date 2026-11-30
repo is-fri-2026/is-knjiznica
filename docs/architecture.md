@@ -1,6 +1,6 @@
 # Arhitektura
 
-Shelfie je ena **Nuxt** aplikacija: Vue frontend (spletna aplikacija in PWA) in Nitro strežnik (REST API) v istem repozitoriju. Podatki so v **SQLite** prek **Drizzle ORM**, AI funkcionalnosti uporabljajo **OpenAI**. Odločitev in alternative: [0001-stack.md](decisions/0001-stack.md).
+Shelfie je ena **Nuxt** aplikacija: Vue frontend (spletna aplikacija in PWA) in Nitro strežnik (REST API) v istem repozitoriju. Podatki so v **PostgreSQL** prek **Drizzle ORM**, AI funkcionalnosti uporabljajo **OpenAI**. Odločitve in alternative: [0001-stack.md](decisions/0001-stack.md), [0002-postgresql.md](decisions/0002-postgresql.md).
 
 ## Komponente
 
@@ -11,11 +11,11 @@ flowchart LR
         PWA["Mobilna PWA<br/>(Nuxt + @vite-pwa/nuxt,<br/>kamera za ISBN)"]
         Chat["Agent chat<br/>(v spletni aplikaciji in PWA)"]
     end
-    subgraph Oblak["Oblak (Docker kontejner + trajni disk)"]
+    subgraph Oblak["Oblak (Docker kontejner + upravljan PostgreSQL)"]
         API["REST API<br/>Nuxt server routes (Nitro)<br/>/api/..."]
         Svc["Servisni sloj<br/>poslovna logika"]
         Agent["Agent<br/>POST /api/agent/chat<br/>OpenAI tool calling"]
-        DB[("SQLite<br/>Drizzle ORM + migracije")]
+        DB[("PostgreSQL (Neon)<br/>Drizzle ORM + migracije")]
     end
     LLM["OpenAI API<br/>structured outputs<br/>+ tool calling"]
 
@@ -41,6 +41,7 @@ flowchart LR
 - Vloga se določi iz `MEMBERSHIP` za knjižnico v zahtevi (`/api/libraries/:libraryId/...`).
 - Preverjanje vloge **in** lastništva v servisnem sloju (npr. član lahko podaljša samo svojo izposojo), nikoli samo na frontendu.
 - Agent kliče API z uporabnikovo sejo, zato ima natanko iste pravice kot uporabnik.
+- **Javni katalog:** katalog (`GET /api/books`, `/api/genres`) in stran knjige je mogoče brskati tudi brez prijave, čez vse knjižnice in samo za branje (brez imen izposojevalcev in čakajočih). Taki endpointi uporabijo `getOptionalAuthUser` (`server/utils/auth.ts`): brez poverilnic je klicatelj gost, poslan neveljaven žeton pa vseeno vrne 401. Izposoja, rezervacija in vse ostalo zahtevajo prijavo in članstvo. Podrobnosti v [permissions.md](permissions.md).
 
 ## Postavitev (deployment)
 
@@ -48,12 +49,13 @@ flowchart LR
 flowchart LR
     Dev["Push / PR na main"] --> CI["GitHub Actions:<br/>lint, testi (Vitest),<br/>OpenAPI lint"]
     CI --> Img["Docker image<br/>(Nuxt Node server)"]
-    Img --> Run["Oblak: kontejner<br/>s trajnim diskom"]
-    Run --> DB[("SQLite datoteka<br/>na trajnem disku")]
+    Img --> Run["Oblak: kontejner"]
+    Run --> DB[("PostgreSQL<br/>(Neon)")]
     Run --> LLM["OpenAI API"]
 ```
 
-- Aplikacija teče kot Node strežnik (`nuxt build`) v Docker kontejnerju pri ponudniku s trajnim diskom (kandidata: Fly.io, Azure App Service / Container Apps). Končna izbira v ADR za postavitev (teden 8).
-- Migracije se izvedejo ob zagonu (`drizzle-kit migrate`).
-- Skrivnosti (`OPENAI_API_KEY`, `NUXT_SESSION_PASSWORD`) so v okoljskih spremenljivkah ponudnika in GitHub Secrets, nikoli v repozitoriju.
-- Health check: `GET /api/health`.
+- Aplikacija teče kot Node strežnik (`nuxt build`) v Docker kontejnerju (kandidata: Azure Container Apps, Railway), baza je upravljan PostgreSQL na Neon ([0002](decisions/0002-postgresql.md)). Končna izbira ponudnika za aplikacijo v ADR za postavitev (teden 8).
+- Migracije izvede ločen korak v CD (`bun run db:migrate`) pred zagonom nove različice; lokalno storitev `migrate` v `docker-compose.yml`.
+- Skrivnosti (`OPENAI_API_KEY`, `DATABASE_URL`, `NUXT_APP_SECRET`, `NUXT_JWT_SECRET`) so v okoljskih spremenljivkah ponudnika in GitHub Secrets, nikoli v repozitoriju.
+- Health check: `GET /health` (proces živi) in `GET /health/ready` (baza dosegljiva).
+- Dnevniki: strukturiran JSON na stdout, z `requestId` (glava `X-Request-Id`) za vsako zahtevo.

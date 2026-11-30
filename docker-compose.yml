@@ -1,0 +1,41 @@
+﻿# Local stack: `docker compose up --build`, then open http://localhost:3000
+# Database only (for `bun run dev`): `docker compose up -d db`
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: shelfie
+      POSTGRES_PASSWORD: shelfie
+      POSTGRES_DB: shelfie
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shelfie -d shelfie"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: src/web/Dockerfile, target: build }
+    command: ["bun", "--bun", "run", "db:migrate"]
+    environment:
+      DATABASE_URL: postgres://shelfie:shelfie@db:5432/shelfie
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    build: { context: ., dockerfile: src/web/Dockerfile }
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://shelfie:shelfie@db:5432/shelfie
+      # Local-only values; real secrets live in the cloud provider's settings.
+      NUXT_APP_SECRET: local-dev-app-secret-012-0123456789
+      NUXT_JWT_SECRET: local-dev-jwt-secret-0123456789abcdef
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
