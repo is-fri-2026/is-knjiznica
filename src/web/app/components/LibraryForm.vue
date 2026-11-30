@@ -76,7 +76,7 @@ const rules = [
       <legend class="font-display text-xl text-white">
         Pravila izposoje
       </legend>
-      <div class="mt-4 grid gap-5 sm:grid-cols-2">
+      <div class="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
         <UFormField
           v-for="r in rules"
           :key="r.key"

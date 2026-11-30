@@ -145,7 +145,7 @@ const canBlock = (m: MemberDto) => m.userId !== me.value?.user.id && (m.role ===
       </div>
       <div
         v-else
-        class="mt-4 overflow-x-auto rounded-xl border-2 border-ink-800"
+        class="relative mt-4 overflow-x-auto rounded-xl border-2 border-ink-800"
       >
         <table class="w-full min-w-[760px] text-left text-sm">
           <thead class="bg-ink-900 text-ink-300">

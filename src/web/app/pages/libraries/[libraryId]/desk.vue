@@ -101,7 +101,7 @@ const filteredLoans = computed(() => {
     />
 
     <template v-else>
-      <div class="mt-8 grid gap-6 xl:grid-cols-2">
+      <div class="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <!-- Check out -->
         <form
           class="desk-panel"
@@ -114,7 +114,7 @@ const filteredLoans = computed(() => {
             /></span>
             Izposodi
           </h2>
-          <div class="mt-6 grid gap-5 sm:grid-cols-[minmax(0,1fr)_11rem]">
+          <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_11rem]">
             <UFormField label="Član">
               <USelectMenu
                 v-model="borrower"
@@ -270,7 +270,7 @@ const filteredLoans = computed(() => {
             class="w-full sm:w-80"
           />
         </div>
-        <div class="mt-4 overflow-x-auto rounded-xl border-2 border-ink-800">
+        <div class="relative mt-4 overflow-x-auto rounded-xl border-2 border-ink-800">
           <table class="w-full min-w-[640px] text-left text-sm">
             <thead class="bg-ink-900 text-ink-300">
               <tr>

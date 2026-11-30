@@ -109,7 +109,7 @@ const bookPath = (id: number) => libraryPath(libraryId.value, `/books/${id}`)
         </div>
         <ul
           v-else-if="active?.items.length"
-          class="mt-6 grid gap-4 xl:grid-cols-2"
+          class="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2"
         >
           <li
             v-for="l in active.items"
@@ -185,7 +185,7 @@ const bookPath = (id: number) => libraryPath(libraryId.value, `/books/${id}`)
       <template #queue>
         <ul
           v-if="waiting.length"
-          class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
         >
           <li
             v-for="r in waiting"
@@ -228,7 +228,7 @@ const bookPath = (id: number) => libraryPath(libraryId.value, `/books/${id}`)
       </template>
 
       <template #history>
-        <div class="mt-6 grid gap-10 xl:grid-cols-2">
+        <div class="mt-6 grid grid-cols-1 gap-10 xl:grid-cols-2">
           <section>
             <h2 class="font-display text-lg text-white">
               Vrnjene knjige

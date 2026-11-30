@@ -47,7 +47,7 @@ function onSubmit(event: FormSubmitEvent<BookFormData>) {
 </script>
 
 <template>
-  <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
+  <div class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
     <UForm
       ref="form"
       :schema="bookFormSchema"
@@ -78,7 +78,7 @@ function onSubmit(event: FormSubmitEvent<BookFormData>) {
           class="w-full"
         />
       </UFormField>
-      <div class="grid gap-5 sm:grid-cols-2">
+      <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <UFormField
           label="ISBN"
           name="isbn"

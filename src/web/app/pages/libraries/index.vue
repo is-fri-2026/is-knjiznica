@@ -27,7 +27,7 @@ const hues = ['#ff6a9f', '#6cc7ff', '#9b7cff', '#ffc53d', '#3ee0a8', '#ff7a59']
 
     <div
       v-if="status === 'pending' && !me"
-      class="mt-8 grid gap-6 sm:grid-cols-2 xl:grid-cols-3"
+      class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3"
     >
       <USkeleton
         v-for="i in 3"
@@ -38,7 +38,7 @@ const hues = ['#ff6a9f', '#6cc7ff', '#9b7cff', '#ffc53d', '#3ee0a8', '#ff7a59']
 
     <div
       v-else
-      class="mt-8 grid gap-6 sm:grid-cols-2 xl:grid-cols-3"
+      class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3"
     >
       <NuxtLink
         v-for="(l, i) in libraries"

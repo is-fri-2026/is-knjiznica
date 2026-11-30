@@ -129,7 +129,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
         {{ library?.name ?? 'Katalog' }}
       </UButton>
 
-      <div class="mt-6 grid gap-10 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:gap-14">
+      <div class="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:gap-14">
         <!-- Cover -->
         <div class="mx-auto w-56 sm:w-64 lg:sticky lg:top-8 lg:mx-0 lg:w-full lg:self-start">
           <div class="cover-float">
@@ -537,7 +537,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
 
     <div
       v-else
-      class="grid gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[320px_1fr] lg:px-10"
+      class="grid grid-cols-1 gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[320px_1fr] lg:px-10"
     >
       <USkeleton class="aspect-[2/3] w-64 rounded-lg lg:w-full" />
       <div class="space-y-4">

@@ -93,7 +93,7 @@ async function leave() {
         >
           {{ library.description }}
         </p>
-        <dl class="mt-8 grid gap-4 sm:grid-cols-2">
+        <dl class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div class="rule">
             <dt>Trajanje izposoje</dt><dd>{{ library.loanDays }} dni</dd>
           </div>
