@@ -33,7 +33,7 @@ async function create(data: LibraryFormData, form: Form<LibraryFormData> | null)
 <template>
   <div class="max-w-3xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
     <UButton
-      to="/libraries?all"
+      to="/libraries"
       color="neutral"
       variant="link"
       icon="i-lucide-arrow-left"

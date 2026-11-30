@@ -37,7 +37,7 @@ async function deleteLibrary() {
     await $api(`/api/libraries/${libraryId.value}`, { method: 'DELETE' })
     await refreshNuxtData('me')
     toast.add({ title: 'Knjižnica je izbrisana', color: 'success' })
-    await navigateTo('/libraries?all')
+    await navigateTo('/libraries')
   }
   catch (e) {
     toast.add({ title: 'Ni šlo', description: problemMessage(e), color: 'error' })
@@ -54,7 +54,7 @@ async function leave() {
     await $api(`/api/libraries/${libraryId.value}/members/${me.value!.user.id}`, { method: 'DELETE' })
     await refreshNuxtData('me')
     toast.add({ title: 'Zapustil si knjižnico', color: 'success' })
-    await navigateTo('/libraries?all')
+    await navigateTo('/libraries')
   }
   catch (e) {
     toast.add({ title: 'Ni šlo', description: problemMessage(e), color: 'error' })

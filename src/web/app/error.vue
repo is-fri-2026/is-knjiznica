@@ -24,7 +24,7 @@ useHead({ title: () => (notFound.value ? 'Te strani ni · Shelfie' : 'Napaka · 
         <UButton
           class="mt-8"
           size="xl"
-          @click="clearError({ redirect: '/libraries' })"
+          @click="clearError({ redirect: '/catalog' })"
         >
           Nazaj v knjižnico
         </UButton>

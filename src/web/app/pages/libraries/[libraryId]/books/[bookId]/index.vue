@@ -14,7 +14,6 @@ const url = computed(() => `/api/libraries/${libraryId.value}/books/${bookId.val
 const { data: book, error, refresh } = useApi<BookDetailDto>(() => url.value, { key: computed(() => `book-${libraryId.value}-${bookId.value}`) })
 useHead({ title: () => (book.value ? `${book.value.title} · Shelfie` : 'Knjiga · Shelfie') })
 
-const style = computed(() => (book.value ? coverStyle(book.value) : null))
 const status = computed(() => (book.value ? obiStatus(book.value) : null))
 const myQueue = computed(() => book.value?.queue.find(q => q.isMe) ?? null)
 const languages: Record<string, string> = { sl: 'slovenščina', en: 'angleščina', de: 'nemščina', hr: 'hrvaščina', sr: 'srbščina', it: 'italijanščina', fr: 'francoščina', es: 'španščina', ru: 'ruščina' }
@@ -57,7 +56,7 @@ async function deleteBook() {
   try {
     await $api(url.value, { method: 'DELETE' })
     toast.add({ title: 'Knjiga je odstranjena iz kataloga', color: 'success' })
-    await navigateTo(libraryPath(libraryId.value))
+    await navigateTo(`/catalog?library=${libraryId.value}`)
   }
   catch (e) {
     toast.add({ title: 'Ni šlo', description: problemMessage(e), color: 'error' })
@@ -94,15 +93,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
 </script>
 
 <template>
-  <div
-    class="book-page relative min-h-dvh overflow-x-clip"
-    :style="style ? { '--ambient': style.glow } : undefined"
-  >
-    <div
-      class="ambient pointer-events-none absolute inset-x-0 top-0 h-[640px]"
-      aria-hidden="true"
-    />
-
+  <div class="book-page relative overflow-x-clip">
     <div
       v-if="error"
       class="p-10"
@@ -111,7 +102,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
         icon="i-lucide-book-x"
         title="Te knjige ni v katalogu"
         description="Morda je bila odstranjena."
-        :actions="[{ label: 'Nazaj na katalog', to: libraryPath(libraryId) }]"
+        :actions="[{ label: 'Nazaj na katalog', to: '/catalog' }]"
       />
     </div>
 
@@ -120,13 +111,15 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
       class="relative px-5 py-6 sm:px-8 lg:px-10 lg:py-8"
     >
       <UButton
-        :to="libraryPath(libraryId)"
+        to="/catalog"
         color="neutral"
         variant="link"
         icon="i-lucide-arrow-left"
         class="-ml-2.5"
       >
-        {{ library?.name ?? 'Katalog' }}
+        Katalog<template v-if="library">
+          · {{ library.name }}
+        </template>
       </UButton>
 
       <div class="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:gap-14">
@@ -573,9 +566,6 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
 </template>
 
 <style scoped>
-.ambient {
-  background: radial-gradient(55% 60% at 22% 0%, color-mix(in oklab, var(--ambient) 30%, transparent), transparent 70%);
-}
 .cover-float { filter: drop-shadow(0 26px 34px rgb(0 0 0 / 0.55)); }
 .meta {
   display: inline-flex; gap: 0.4rem; align-items: center;

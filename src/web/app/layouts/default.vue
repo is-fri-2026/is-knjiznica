@@ -21,7 +21,7 @@ watch(() => route.fullPath, () => (open.value = false))
         @click="open = true"
       />
       <NuxtLink
-        to="/libraries"
+        to="/catalog"
         class="flex items-center gap-2"
         aria-label="Shelfie"
       >

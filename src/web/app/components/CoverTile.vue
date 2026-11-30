@@ -2,83 +2,81 @@
 import type { BookSummaryDto } from '#shared/types/dto'
 
 /**
- * A cover on the wall. On hover or keyboard focus it opens sideways into a title card
- * (neighbours slide aside, the rest of the row dims) and reports its colour so the
- * wall's ambient light can follow it.
+ * A cover on the wall with its title underneath. Hover or keyboard focus lifts the
+ * cover a little; nothing else moves, so a row of covers stays calm to scan.
  */
 const props = defineProps<{
   book: BookSummaryDto
   to: string
-  /** Big outlined numeral behind the cover (queue position, ranking). */
+  /** Big outlined numeral beside the cover (queue position). */
   numeral?: number | null
+  /** Library name, shown when the wall mixes several libraries. */
+  library?: string | null
 }>()
-const emit = defineEmits<{ focusCover: [glow: string] }>()
 
 const status = computed(() => obiStatus(props.book))
-const glow = computed(() => coverStyle(props.book).glow)
-const meta = computed(() => [props.book.genre, props.book.publishedYear, props.book.language?.toUpperCase()].filter(Boolean).join(' · '))
 </script>
 
 <template>
   <NuxtLink
     :to="to"
-    class="tile group/tile relative flex shrink-0 snap-start rounded-xl outline-none"
-    :class="numeral ? 'pl-[4.5rem] sm:pl-20' : ''"
+    class="tile group/tile flex shrink-0 snap-start flex-col rounded-xl outline-none"
     :aria-label="`${book.title}, ${book.authors}. ${status.headline}, ${status.detail}`"
-    @mouseenter="emit('focusCover', glow)"
-    @focus="emit('focusCover', glow)"
   >
-    <span
-      v-if="numeral"
-      class="numeral-outline pointer-events-none absolute bottom-0 left-0 text-[8.5rem] text-ink-500 transition-colors group-hover/tile:text-ink-300 sm:text-[10rem]"
-      aria-hidden="true"
-    >{{ numeral }}</span>
-
-    <div class="cover-wrap relative w-[9.5rem] shrink-0 transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover/tile:-translate-y-1 group-focus-visible/tile:-translate-y-1 sm:w-[10.5rem]">
-      <div
-        class="rounded-[5px_9px_9px_5px] transition-shadow duration-300 group-hover/tile:shadow-[0_18px_40px_-12px_var(--tile-glow)] group-focus-visible/tile:shadow-[0_18px_40px_-12px_var(--tile-glow)] group-focus-visible/tile:ring-3 group-focus-visible/tile:ring-sakura-400 group-focus-visible/tile:ring-offset-2 group-focus-visible/tile:ring-offset-ink-950"
-        :style="{ '--tile-glow': glow }"
-      >
+    <div
+      class="relative"
+      :class="numeral ? 'pl-[4.5rem] sm:pl-20' : ''"
+    >
+      <span
+        v-if="numeral"
+        class="numeral-outline pointer-events-none absolute bottom-0 left-0 text-[8.5rem] text-ink-600 sm:text-[10rem]"
+        aria-hidden="true"
+      >{{ numeral }}</span>
+      <div class="lift w-[9.5rem] rounded-[5px_9px_9px_5px] sm:w-[10.5rem]">
         <BookCover :book="book">
           <ObiBand :status="status" />
         </BookCover>
       </div>
     </div>
-
-    <!-- The title card that slides open next to the cover -->
-    <div class="card grid w-0 overflow-hidden opacity-0 transition-[width,opacity] duration-300 ease-[var(--ease-out-expo)] group-hover/tile:w-60 group-hover/tile:opacity-100 group-focus-visible/tile:w-60 group-focus-visible/tile:opacity-100 max-sm:hidden">
-      <div class="flex w-60 flex-col py-1 pr-2 pl-4">
-        <p class="font-display line-clamp-3 text-xl leading-tight text-white">
-          {{ book.title }}
-        </p>
-        <p class="mt-1.5 line-clamp-2 text-sm text-ink-200">
-          {{ book.authors }}
-        </p>
-        <p
-          v-if="meta"
-          class="mt-1 text-xs text-ink-400"
-        >
-          {{ meta }}
-        </p>
-        <div class="mt-auto space-y-2.5">
-          <CopyPips
-            :available="book.availableCopies"
-            :total="book.totalCopies"
-          />
-          <p
-            class="text-sm font-bold"
-            :class="{ 'text-sun': status.tone === 'held', 'text-mint': status.tone === 'available', 'text-sky': status.tone === 'queued', 'text-ember': status.tone === 'overdue', 'text-ink-100': ['mine', 'out', 'none'].includes(status.tone) }"
-          >
-            {{ status.headline }} · <span class="font-medium">{{ status.detail }}</span>
-          </p>
-          <span class="inline-flex items-center gap-1.5 text-sm font-bold text-sakura-400">
-            Odpri knjigo <UIcon
-              name="i-lucide-arrow-right"
-              class="size-4"
-            />
-          </span>
-        </div>
-      </div>
+    <div
+      class="mt-2.5 w-[9.5rem] sm:w-[10.5rem]"
+      :class="numeral ? 'ml-[4.5rem] sm:ml-20' : ''"
+    >
+      <p class="line-clamp-2 text-sm leading-snug font-bold text-white transition-colors duration-150 group-hover/tile:text-sakura-300">
+        {{ book.title }}
+      </p>
+      <p class="mt-0.5 truncate text-xs text-ink-300">
+        {{ book.authors }}
+      </p>
+      <p
+        v-if="library"
+        class="mt-0.5 truncate text-xs text-ink-400"
+      >
+        {{ library }}
+      </p>
     </div>
   </NuxtLink>
 </template>
+
+<style scoped>
+/* Lift on hover: transform + shadow only (no layout), strong ease-out, short. */
+.lift {
+  transition: translate 200ms var(--ease-out-expo), box-shadow 200ms var(--ease-out-expo);
+}
+.tile:hover .lift,
+.tile:focus-visible .lift {
+  translate: 0 -4px;
+  box-shadow: 0 14px 28px -12px rgb(0 0 0 / 0.7);
+}
+.tile:focus-visible .lift {
+  outline: 3px solid var(--color-sakura-400);
+  outline-offset: 3px;
+}
+.tile:active .lift {
+  translate: 0 -2px;
+  transition-duration: 100ms;
+}
+@media (hover: none) {
+  .tile:hover .lift { translate: none; box-shadow: none; }
+}
+</style>

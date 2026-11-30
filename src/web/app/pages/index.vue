@@ -3,7 +3,7 @@ definePageMeta({ layout: false })
 useHead({ title: 'Shelfie · knjižnica v skupnem prostoru' })
 
 const { loggedIn } = useUserSession()
-if (loggedIn.value) await navigateTo('/libraries', { replace: true })
+if (loggedIn.value) await navigateTo('/catalog', { replace: true })
 
 const examples = [
   { book: { id: 11, title: 'Alamut', authors: 'Vladimir Bartol', genre: 'roman' }, status: { tone: 'held', headline: 'Čaka te', detail: 'prevzemi do petka' } },

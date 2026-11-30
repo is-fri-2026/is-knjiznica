@@ -4,14 +4,8 @@ import { roleLabels } from '#shared/utils/roles'
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Moje knjižnice · Shelfie' })
 
-const route = useRoute()
 const { data: me, status } = useMe()
 const libraries = computed(() => me.value?.libraries ?? [])
-
-// One library: go straight to its wall (unless the user opened the list on purpose).
-watch(libraries, (list) => {
-  if (list.length === 1 && route.query.all === undefined) navigateTo(libraryPath(list[0]!.id), { replace: true })
-}, { immediate: true })
 
 const hues = ['#ff6a9f', '#6cc7ff', '#9b7cff', '#ffc53d', '#3ee0a8', '#ff7a59']
 </script>
@@ -44,7 +38,7 @@ const hues = ['#ff6a9f', '#6cc7ff', '#9b7cff', '#ffc53d', '#3ee0a8', '#ff7a59']
         v-for="(l, i) in libraries"
         :key="l.id"
         :to="libraryPath(l.id)"
-        class="door group relative flex min-h-60 flex-col overflow-hidden rounded-2xl border-2 border-ink-800 bg-ink-900 p-6 transition-[border-color,translate] duration-300 hover:-translate-y-1 hover:border-ink-600"
+        class="door group relative flex min-h-60 flex-col overflow-hidden rounded-2xl border-2 border-ink-800 bg-ink-900 p-6 transition-[border-color,translate] duration-200 ease-[var(--ease-out-expo)] hover:-translate-y-1 hover:border-ink-600"
         :style="{ '--hue': hues[l.id % hues.length] }"
       >
         <!-- A shelf of spines in the library's colour -->

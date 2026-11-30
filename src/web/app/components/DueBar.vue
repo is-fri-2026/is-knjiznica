@@ -2,11 +2,13 @@
 /** How much of a loan is used up, like a watch-progress bar: mint, then sun near the end, ember when overdue. */
 const props = defineProps<{ checkedOutAt: string, dueAt: string, returned?: boolean }>()
 
-const days = computed(() => daysUntil(props.dueAt))
+// One "now" for the server render and hydration, so both draw the same bar.
+const now = useState('due-bar-now', () => Date.now())
+const days = computed(() => daysUntil(props.dueAt, now.value))
 const progress = computed(() => {
   const start = new Date(props.checkedOutAt).getTime()
   const end = new Date(props.dueAt).getTime()
-  return Math.min(1, Math.max(0.03, (Date.now() - start) / Math.max(1, end - start)))
+  return Math.min(1, Math.max(0.03, (now.value - start) / Math.max(1, end - start)))
 })
 const tone = computed(() => (days.value < 0 ? 'bg-ember' : days.value <= 3 ? 'bg-sun' : 'bg-mint'))
 const label = computed(() => {
@@ -26,9 +28,9 @@ const label = computed(() => {
       :aria-label="label"
     >
       <div
-        class="h-full rounded-full transition-[width] duration-700 ease-[var(--ease-out-expo)]"
+        class="h-full origin-left rounded-full transition-transform duration-500 ease-[var(--ease-out-expo)]"
         :class="tone"
-        :style="{ width: `${progress * 100}%` }"
+        :style="{ transform: `scaleX(${progress})` }"
       />
     </div>
     <p class="mt-1.5 flex justify-between gap-2 text-xs">

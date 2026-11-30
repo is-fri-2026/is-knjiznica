@@ -22,7 +22,7 @@ async function submit(event: FormSubmitEvent<z.output<typeof schema>>) {
   try {
     await $fetch('/api/auth/login', { method: 'POST', body: event.data })
     await refreshSession()
-    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/libraries'
+    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/catalog'
     await navigateTo(redirect)
   }
   catch (e) {

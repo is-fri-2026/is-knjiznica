@@ -24,7 +24,7 @@ async function submit(event: FormSubmitEvent<Schema>) {
   try {
     await $fetch('/api/auth/register', { method: 'POST', body: event.data })
     await refreshSession()
-    await navigateTo('/libraries')
+    await navigateTo('/catalog')
   }
   catch (e) {
     const fieldErrors = toFormErrors(e)

@@ -36,7 +36,7 @@ async function create(data: BookFormData, form: Form<BookFormData> | null) {
 <template>
   <div class="max-w-5xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
     <UButton
-      :to="libraryPath(libraryId)"
+      :to="`/catalog?library=${libraryId}`"
       color="neutral"
       variant="link"
       icon="i-lucide-arrow-left"

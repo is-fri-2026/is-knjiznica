@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A horizontal row of covers with snap scrolling and arrow buttons; hovering a cover dims the rest. */
+/** A horizontal row of covers with snap scrolling and arrow buttons. */
 defineProps<{ title: string, count?: number, to?: string }>()
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
@@ -65,10 +65,4 @@ function page(dir: 1 | -1) {
 
 <style scoped>
 .rail::-webkit-scrollbar { display: none; }
-/* The row dims around the focused cover. */
-.rail :deep(.tile) { transition: opacity 250ms var(--ease-out-expo), filter 250ms var(--ease-out-expo); }
-.rail:has(.tile:hover, .tile:focus-visible) :deep(.tile:not(:hover, :focus-visible)) {
-  opacity: 0.42;
-  filter: saturate(0.55);
-}
 </style>
