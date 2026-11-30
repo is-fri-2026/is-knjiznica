@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { BookSummaryDto, LoanDto, ReservationDto } from '#shared/types/dto'
-import { memberships } from '../db/schema'
+import { libraries, memberships } from '../db/schema'
 import { notFound } from '../utils/problem'
 import type { AnyDb } from './common'
 import { type BookSearch, listGenres, searchBooks } from './catalog'
@@ -42,6 +42,33 @@ export async function searchMyCatalog(db: AnyDb, userId: number, search: BookSea
 /** Genres with counts over the caller's libraries (or one of them). */
 export async function listMyGenres(db: AnyDb, userId: number, libraryId?: number) {
   const ids = await scopeFor(db, userId, libraryId)
+  return ids.length ? listGenres(db, ids) : []
+}
+
+/**
+ * The logged-out visitor's catalogue: every library's books, read-only. Borrowing
+ * and reserving still need a login and a membership; the book summaries carry no
+ * one's loans or reservations.
+ */
+async function publicScope(db: AnyDb, libraryId?: number) {
+  const rows = await db.select({ id: libraries.id }).from(libraries)
+  const ids = rows.map(r => r.id)
+  if (libraryId === undefined) return ids
+  if (!ids.includes(libraryId)) throw notFound('Te knjižnice ni.')
+  return [libraryId]
+}
+
+/** Story 1 for a logged-out visitor: search the catalogues of all libraries. */
+export async function searchPublicCatalog(db: AnyDb, search: BookSearch & { libraryId?: number }): Promise<{ items: BookSummaryDto[], total: number }> {
+  const ids = await publicScope(db, search.libraryId)
+  if (!ids.length) return emptyPage
+  for (const id of ids) await expireHolds(db, id)
+  return searchBooks(db, ids, null, search)
+}
+
+/** Genres with counts over all libraries (or one), for a logged-out visitor. */
+export async function listPublicGenres(db: AnyDb, libraryId?: number) {
+  const ids = await publicScope(db, libraryId)
   return ids.length ? listGenres(db, ids) : []
 }
 

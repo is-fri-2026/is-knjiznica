@@ -41,6 +41,7 @@ flowchart LR
 - Vloga se določi iz `MEMBERSHIP` za knjižnico v zahtevi (`/api/libraries/:libraryId/...`).
 - Preverjanje vloge **in** lastništva v servisnem sloju (npr. član lahko podaljša samo svojo izposojo), nikoli samo na frontendu.
 - Agent kliče API z uporabnikovo sejo, zato ima natanko iste pravice kot uporabnik.
+- **Javni katalog:** katalog (`GET /api/books`, `/api/genres`) in stran knjige je mogoče brskati tudi brez prijave, čez vse knjižnice in samo za branje (brez imen izposojevalcev in čakajočih). Taki endpointi uporabijo `getOptionalAuthUser` (`server/utils/auth.ts`): brez poverilnic je klicatelj gost, poslan neveljaven žeton pa vseeno vrne 401. Izposoja, rezervacija in vse ostalo zahtevajo prijavo in članstvo. Podrobnosti v [permissions.md](permissions.md).
 
 ## Postavitev (deployment)
 

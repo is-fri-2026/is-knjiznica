@@ -71,6 +71,15 @@ const examples = [
             >
               Imam račun
             </UButton>
+            <UButton
+              to="/catalog"
+              size="xl"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-library-big"
+            >
+              Prebrskaj katalog
+            </UButton>
           </div>
         </div>
       </div>

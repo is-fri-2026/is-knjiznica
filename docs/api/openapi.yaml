@@ -29,8 +29,12 @@ paths:
       summary: Search the catalogues of all my libraries
       description: |
         Story 1 across libraries. Searches every library the caller is a member of
-        (blocked members keep read access). Each book carries its `libraryId` and
+        (blocked members keep read access). Each book carries its `libraryId`, `libraryName` and
         "available X of Y". A `library` the caller is not a member of answers 404.
+        Without a login the catalogue is public: it searches every library, `library` may be any
+        existing library, and `myLoanDueAt` / `myReservation` are always null. Borrowing and
+        reserving still need a login and a membership.
+      security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/pageSize"
@@ -55,6 +59,8 @@ paths:
       operationId: listMyGenres
       tags: [Catalogue]
       summary: Genres with book counts over my libraries
+      description: Without a login, over every library (the public catalogue).
+      security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/library"
       responses:
@@ -126,15 +132,16 @@ components:
   parameters:
     page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-    library: { name: library, in: query, description: "Only this library (must be one of the caller's)", schema: { type: integer, minimum: 1 } }
+    library: { name: library, in: query, description: "Only this library (must be one of the caller's; any library without a login)", schema: { type: integer, minimum: 1 } }
 
   schemas:
     BookSummary:
       type: object
-      required: [id, title, authors, libraryId, totalCopies, availableCopies, queueLength]
+      required: [id, title, authors, libraryId, libraryName, totalCopies, availableCopies, queueLength]
       properties:
         id: { type: integer }
         libraryId: { type: integer, description: Library the book belongs to }
+        libraryName: { type: string }
         isbn: { type: [string, "null"] }
         title: { type: string }
         authors: { type: string }

@@ -12,13 +12,17 @@ export function useLibraryId() {
   })
 }
 
-/** The current library with the caller's membership; shared by the layout and pages. */
+/**
+ * The current library with the caller's membership; shared by the layout and pages.
+ * A logged-out visitor (browsing the public catalogue) has no membership, so nothing is fetched.
+ */
 export function useLibrary() {
   const libraryId = useLibraryId()
+  const { loggedIn } = useUserSession()
   const { data, error, refresh, status } = useApi<LibraryDetailDto>(() => `/api/libraries/${libraryId.value}`, {
     key: computed(() => `library-${libraryId.value}`),
-    immediate: libraryId.value !== null,
-    watch: [libraryId],
+    immediate: loggedIn.value && libraryId.value !== null,
+    watch: loggedIn.value ? [libraryId] : false,
   })
 
   const access = computed<LibraryAccess | null>(() =>
@@ -30,9 +34,10 @@ export function useLibrary() {
   return { libraryId, library: data, error, refresh, status, access, isCurator, isAdmin, isBlocked }
 }
 
-/** The signed-in user and every library they belong to. */
+/** The signed-in user and every library they belong to (nothing is fetched when logged out). */
 export function useMe() {
-  return useApi<{ user: UserDto, libraries: LibrarySummaryDto[] }>('/api/me', { key: 'me' })
+  const { loggedIn } = useUserSession()
+  return useApi<{ user: UserDto, libraries: LibrarySummaryDto[] }>('/api/me', { key: 'me', immediate: loggedIn.value })
 }
 
 /** Base path of the current library's pages. */

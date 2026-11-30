@@ -22,7 +22,8 @@ export interface BookSearch {
 const BOOK_ID = sql.raw('"books"."id"')
 
 /** Columns every book summary needs, computed per book with correlated subqueries. */
-function summaryColumns(userId: number) {
+/** `userId` is null for a logged-out visitor: the `my…` columns then match nothing. */
+function summaryColumns(userId: number | null) {
   return {
     id: books.id,
     isbn: books.isbn,
@@ -33,6 +34,7 @@ function summaryColumns(userId: number) {
     publishedYear: books.publishedYear,
     coverUrl: books.coverUrl,
     libraryId: books.libraryId,
+    libraryName: sql<string>`(select l.name from libraries l where l.id = ${books.libraryId})`,
     totalCopies: sql<number>`(select count(*)::int from copies c where c.book_id = ${BOOK_ID} and c.status in ('available','on_loan','on_hold'))`,
     availableCopies: sql<number>`(select count(*)::int from copies c where c.book_id = ${BOOK_ID} and c.status = 'available')`,
     queueLength: sql<number>`(select count(*)::int from reservations r where r.book_id = ${BOOK_ID} and r.status = 'waiting')`,
@@ -51,6 +53,7 @@ type SummaryRow = {
   publishedYear: number | null
   coverUrl: string | null
   libraryId: number
+  libraryName: string
   totalCopies: number
   availableCopies: number
   queueLength: number
@@ -95,8 +98,9 @@ export const cleanIsbn = (isbn: string) => isbn.replace(/[\s-]/g, '').toUpperCas
 /**
  * Story 1: keyword search over title, authors, ISBN, genre and description, typo tolerant.
  * `scope` is one library, or the caller's libraries for the cross-library catalogue.
+ * `userId` is null for a logged-out visitor.
  */
-export async function searchBooks(db: AnyDb, scope: LibraryScope, userId: number, search: BookSearch) {
+export async function searchBooks(db: AnyDb, scope: LibraryScope, userId: number | null, search: BookSearch) {
   const conditions: SQL[] = [inLibraries(books.libraryId, scope)]
   const q = search.q?.trim().toLowerCase()
   let relevance: SQL<number> | undefined
@@ -144,10 +148,13 @@ export async function getBookRow(db: AnyDb, libraryId: number, bookId: number): 
   return book
 }
 
-/** Story 1 + 5: the book page, with copies, queue and what the caller may do. */
-export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number, userId: number, access: LibraryAccess): Promise<BookDetailDto> {
+/**
+ * Story 1 + 5: the book page, with copies, queue and what the caller may do.
+ * A logged-out visitor (`userId` and `access` null) sees availability only: no names, no loans of their own.
+ */
+export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number, userId: number | null, access: LibraryAccess | null): Promise<BookDetailDto> {
   const book = await getBookRow(db, libraryId, bookId)
-  const isCurator = hasRole(access.role, 'curator') && access.status === 'active'
+  const isCurator = !!access && hasRole(access.role, 'curator') && access.status === 'active'
   const [summaryRow] = await db.select(summaryColumns(userId)).from(books).where(eq(books.id, bookId)).limit(1)
   const [summary] = await toSummaries(db, [summaryRow as SummaryRow])
   const now = new Date()
@@ -172,7 +179,7 @@ export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number
   const heldByCopy = new Map(queueRows.filter(q => q.r.status === 'ready' && q.r.copyId).map(q => [q.r.copyId!, q]))
   const copyDtos: CopyDto[] = copyRows.map(({ copy, loanId, loanUserId, loanUserName, dueAt }) => {
     const held = heldByCopy.get(copy.id)
-    const ownLoan = loanUserId === userId
+    const ownLoan = userId !== null && loanUserId === userId
     return {
       id: copy.id,
       label: copy.label,
@@ -182,7 +189,7 @@ export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number
       loan: loanId && dueAt && (isCurator || ownLoan)
         ? { id: loanId, userId: loanUserId!, userName: loanUserName!, dueAt: iso(dueAt), overdue: dueAt < now }
         : null,
-      heldFor: held && (isCurator || held.r.userId === userId)
+      heldFor: held && (isCurator || (userId !== null && held.r.userId === userId))
         ? { reservationId: held.r.id, userId: held.r.userId, userName: held.userName, readyUntil: iso(held.r.readyUntil!) }
         : null,
     }
@@ -204,9 +211,9 @@ export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number
     }
   })
 
-  const myLoanRow = copyRows.find(c => c.loanUserId === userId && c.loanId)
+  const myLoanRow = userId === null ? undefined : copyRows.find(c => c.loanUserId === userId && c.loanId)
   let myLoan: BookDetailDto['myLoan'] = null
-  if (myLoanRow) {
+  if (myLoanRow && access) {
     const [loan] = await db.select().from(loans).where(eq(loans.id, myLoanRow.loanId!)).limit(1)
     const [library] = await db.select().from(libraries).where(eq(libraries.id, libraryId)).limit(1)
     const reason = renewBlockedReason(loan!, library!, summary!.queueLength > 0, access.status !== 'active', now)
@@ -219,7 +226,9 @@ export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number
     createdAt: iso(book.createdAt),
     copies: copyDtos.filter(c => isCurator || c.status !== 'withdrawn'),
     queue,
-    reserveBlockedReason: await reserveBlockedReason(db, libraryId, bookId, userId, access.status === 'active'),
+    reserveBlockedReason: userId === null || !access
+      ? 'Za rezervacijo se prijavi.'
+      : await reserveBlockedReason(db, libraryId, bookId, userId, access.status === 'active'),
     myLoan,
   }
 }

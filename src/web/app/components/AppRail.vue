@@ -5,13 +5,13 @@ import { hasRole, roleLabels } from '#shared/utils/roles'
 /**
  * The app's left rail. On top what a member does everywhere (catalogue, my loans);
  * below, each library they belong to, with the curator's tools under the libraries
- * they run.
+ * they run. A logged-out visitor sees only the catalogue and the way to log in.
  */
 const emit = defineEmits<{ navigate: [] }>()
 
 const { libraryId, library } = useLibrary()
 const { data: me } = useMe()
-const { clear } = useUserSession()
+const { clear, loggedIn } = useUserSession()
 const route = useRoute()
 
 const libraries = computed(() => me.value?.libraries ?? [])
@@ -30,8 +30,12 @@ const loansBadge = computed(() => {
 
 const mainNav = computed<NavItem[]>(() => [
   { label: 'Katalog', icon: 'i-lucide-library-big', to: '/catalog' },
-  { label: 'Moje izposoje', icon: 'i-lucide-book-open', to: '/loans', ...loansBadge.value },
-  { label: 'AI iskanje', icon: 'i-lucide-sparkles', to: '/search', soon: true },
+  ...(loggedIn.value
+    ? [
+        { label: 'Moje izposoje', icon: 'i-lucide-book-open', to: '/loans', ...loansBadge.value },
+        { label: 'AI iskanje', icon: 'i-lucide-sparkles', to: '/search', soon: true },
+      ]
+    : []),
 ])
 
 const runs = (l: LibrarySummaryDto) => l.myMembership.status === 'active' && hasRole(l.myMembership.role, 'curator')
@@ -101,6 +105,7 @@ const badgeTone = { sun: 'bg-sun text-ink-950', ember: 'bg-ember text-ink-950', 
     </nav>
 
     <nav
+      v-if="loggedIn"
       class="flex flex-col gap-1"
       aria-label="Moje knjižnice"
     >
@@ -172,7 +177,35 @@ const badgeTone = { sun: 'bg-sun text-ink-950', ember: 'bg-ember text-ink-950', 
       </NuxtLink>
     </nav>
 
-    <div class="mt-auto flex items-center gap-3 rounded-xl border-2 border-ink-800 bg-ink-950 p-2.5">
+    <div
+      v-if="!loggedIn"
+      class="mt-auto flex flex-col gap-2 rounded-xl border-2 border-ink-800 bg-ink-950 p-3"
+    >
+      <p class="text-sm text-ink-200">
+        Za izposojo in rezervacijo se prijavi.
+      </p>
+      <UButton
+        :to="{ path: '/login', query: { redirect: route.fullPath } }"
+        block
+        @click="emit('navigate')"
+      >
+        Prijava
+      </UButton>
+      <UButton
+        to="/register"
+        color="neutral"
+        variant="soft"
+        block
+        @click="emit('navigate')"
+      >
+        Nov račun
+      </UButton>
+    </div>
+
+    <div
+      v-else
+      class="mt-auto flex items-center gap-3 rounded-xl border-2 border-ink-800 bg-ink-950 p-2.5"
+    >
       <UAvatar
         :alt="me?.user.name"
         size="sm"

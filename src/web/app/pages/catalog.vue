@@ -6,15 +6,15 @@ import type { Page } from '#shared/types/api'
  * Story 1 across libraries: one catalogue over every library the member belongs to,
  * narrowed to one library with a chip. What needs the member's attention (a copy
  * waiting for them, an overdue loan) comes first; then rows of covers.
+ * A logged-out visitor browses every library's catalogue read-only; borrowing and
+ * reserving ask them to log in.
  */
-definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Katalog · Shelfie' })
 
 const route = useRoute()
 const router = useRouter()
+const { loggedIn } = useUserSession()
 const { data: me, status: meStatus } = useMe()
-const libraries = computed(() => me.value?.libraries ?? [])
-const libraryName = (id: number) => libraries.value.find(l => l.id === id)?.name ?? ''
 
 // --- search state lives in the URL, so it survives reloads and the back button
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -37,17 +37,32 @@ watch([debouncedQ, genre, onlyAvailable, library], () => {
 watch(library, () => (genre.value = ''))
 
 const scope = computed(() => (library.value ? { library: library.value } : {}))
-const { data: all, status: allStatus } = useApi<Page<BookSummaryDto>>('/api/books', { query: computed(() => ({ pageSize: 100, sort: 'title', ...scope.value })) })
+// A visitor's wall loads every library once and narrows on the client, so the library chips keep all libraries.
+const { data: all, status: allStatus } = useApi<Page<BookSummaryDto>>('/api/books', { query: computed(() => ({ pageSize: 100, sort: 'title', ...(loggedIn.value ? scope.value : {}) })) })
 const { data: results, status: resultStatus } = useApi<Page<BookSummaryDto>>('/api/books', {
   query: computed(() => ({ pageSize: 100, q: debouncedQ.value.trim() || undefined, genre: genre.value || undefined, available: onlyAvailable.value ? 'true' : undefined, ...scope.value })),
   immediate: searching.value,
   watch: [debouncedQ, genre, onlyAvailable, library],
 })
 const { data: genres } = useApi<{ genre: string, count: number }[]>('/api/genres', { query: scope })
-const { data: myLoans } = useApi<Page<LoanDto>>('/api/me/loans', { query: computed(() => ({ filter: 'active', pageSize: 50, ...scope.value })) })
-const { data: myReservations } = useApi<Page<ReservationDto>>('/api/me/reservations', { query: computed(() => ({ filter: 'open', pageSize: 50, ...scope.value })) })
+// Only a logged-in member has loans and reservations; a visitor fetches neither.
+const mine = { immediate: loggedIn.value, watch: loggedIn.value ? undefined : false as const }
+const { data: myLoans } = useApi<Page<LoanDto>>('/api/me/loans', { query: computed(() => ({ filter: 'active', pageSize: 50, ...scope.value })), ...mine })
+const { data: myReservations } = useApi<Page<ReservationDto>>('/api/me/reservations', { query: computed(() => ({ filter: 'open', pageSize: 50, ...scope.value })), ...mine })
 
-const books = computed(() => all.value?.items ?? [])
+/** My libraries, or for a visitor every library that has books. */
+const libraries = computed(() => {
+  if (loggedIn.value) return me.value?.libraries ?? []
+  const seen = new Map<number, { id: number, name: string }>()
+  for (const b of all.value?.items ?? []) seen.set(b.libraryId, { id: b.libraryId, name: b.libraryName })
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'sl'))
+})
+const libraryName = (id: number) => libraries.value.find(l => l.id === id)?.name ?? ''
+
+const books = computed(() => {
+  const items = all.value?.items ?? []
+  return !loggedIn.value && library.value ? items.filter(b => b.libraryId === library.value) : items
+})
 const byId = computed(() => new Map(books.value.map(b => [b.id, b])))
 /** Library names on covers only when the wall mixes libraries. */
 const showLibrary = computed(() => libraries.value.length > 1 && !library.value)
@@ -94,7 +109,7 @@ function clearSearch() {
   <div class="pb-16">
     <!-- No library yet -->
     <div
-      v-if="meStatus === 'success' && !libraries.length"
+      v-if="loggedIn && meStatus === 'success' && !libraries.length"
       class="max-w-2xl px-5 py-10 sm:px-8 lg:px-10"
     >
       <h1 class="font-display text-4xl text-white">

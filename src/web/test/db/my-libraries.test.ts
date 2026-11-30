@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { AnyDb } from '../../server/services/common'
-import { listMyGenres, listMyLoans, listMyReservations, searchMyCatalog } from '../../server/services/my-libraries'
+import { listMyGenres, listMyLoans, listMyReservations, listPublicGenres, searchMyCatalog, searchPublicCatalog } from '../../server/services/my-libraries'
+import { getBookDetail } from '../../server/services/catalog'
 import { createSeededTestDb } from './setup'
 
 type Seeded = Awaited<ReturnType<typeof createSeededTestDb>>
@@ -89,5 +90,51 @@ describe('my loans over all my libraries (story 4)', () => {
     expect(items.length).toBeGreaterThan(0)
     expect(items.every(r => r.user.id === t.users.eva.id)).toBe(true)
     expect(items.filter(r => r.status === 'waiting').every(r => (r.position ?? 0) >= 1)).toBe(true)
+  })
+})
+
+describe('the public catalogue for a logged-out visitor (story 1)', () => {
+  it('shows the books of every library, each with its library name', async () => {
+    const { items, total } = await searchPublicCatalog(db, { ...page })
+    expect(total).toBe(t.books.length)
+    expect(new Set(items.map(b => b.libraryId))).toEqual(new Set(Object.values(t.libraries).map(l => l.id)))
+    for (const b of items) expect(b.libraryName).toBe(Object.values(t.libraries).find(l => l.id === b.libraryId)?.name)
+  })
+
+  it('carries nobody\'s loans or reservations', async () => {
+    const { items } = await searchPublicCatalog(db, { ...page })
+    expect(items.every(b => b.myLoanDueAt === null && b.myReservation === null)).toBe(true)
+  })
+
+  it('narrows to any existing library and answers 404 for a missing one', async () => {
+    const { items } = await searchPublicCatalog(db, { ...page, libraryId: t.libraries.klub.id })
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every(b => b.libraryId === t.libraries.klub.id)).toBe(true)
+    expect(await status(searchPublicCatalog(db, { ...page, libraryId: 999_999 }))).toBe(404)
+    expect(await status(listPublicGenres(db, 999_999))).toBe(404)
+  })
+
+  it('counts genres over every library', async () => {
+    const all = await listPublicGenres(db)
+    const total = all.reduce((n, g) => n + g.count, 0)
+    expect(total).toBe(t.books.filter(b => b.genre).length)
+  })
+
+  it('shows a book page without anyone\'s name and with reserving left to a login', async () => {
+    const { items } = await searchPublicCatalog(db, { ...page })
+    const busy = items.filter(b => b.queueLength > 0 || b.availableCopies < b.totalCopies)
+    expect(busy.length).toBeGreaterThan(0)
+    for (const b of busy) {
+      const detail = await getBookDetail(db, b.libraryId, b.id, null, null)
+      expect(detail.myLoan).toBeNull()
+      expect(detail.reserveBlockedReason).toBe('Za rezervacijo se prijavi.')
+      expect(detail.copies.every(c => c.loan === null && c.heldFor === null && c.note === null && c.status !== 'withdrawn')).toBe(true)
+      expect(detail.queue.every(q => q.userId === null && q.userName === null && !q.isMe)).toBe(true)
+    }
+  })
+
+  it('answers 404 for a book that is not in the given library', async () => {
+    const book = t.books.find(b => b.libraryId === t.libraries.dom.id)!
+    expect(await status(getBookDetail(db, t.libraries.klub.id, book.id, null, null))).toBe(404)
   })
 })

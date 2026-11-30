@@ -2,9 +2,9 @@
 import type { BookDetailDto, CopyDto } from '#shared/types/dto'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
-definePageMeta({ middleware: 'auth' })
-
+// A logged-out visitor may read any book page (the public catalogue); acting on it needs a login.
 const route = useRoute()
+const { loggedIn } = useUserSession()
 const { $api } = useNuxtApp()
 const toast = useToast()
 const { libraryId, library, isCurator, isBlocked, refresh: refreshLibrary } = useLibrary()
@@ -117,9 +117,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
         icon="i-lucide-arrow-left"
         class="-ml-2.5"
       >
-        Katalog<template v-if="library">
-          · {{ library.name }}
-        </template>
+        Katalog · {{ book.libraryName }}
       </UButton>
 
       <div class="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:gap-14">
@@ -191,9 +189,51 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             class="mt-8 max-w-2xl"
             aria-label="Stanje zate"
           >
+            <!-- Logged out: availability, and the way to borrow or reserve -->
+            <div
+              v-if="!loggedIn"
+              class="panel"
+              :class="book.availableCopies > 0 ? 'border-mint/60 bg-mint/10' : 'border-ink-700 bg-ink-900/70'"
+            >
+              <p
+                class="font-display text-2xl"
+                :class="book.availableCopies > 0 ? 'text-mint' : 'text-white'"
+              >
+                <template v-if="book.availableCopies > 0">
+                  Na polici {{ book.availableCopies === 1 ? 'je' : 'so' }} {{ book.availableCopies }} od {{ book.totalCopies }}.
+                </template>
+                <template v-else>
+                  {{ book.totalCopies ? 'Vsi izvodi so izposojeni.' : 'Ta knjiga nima izvoda za izposojo.' }}
+                </template>
+              </p>
+              <p class="mt-2 text-ink-100">
+                Knjiga je v knjižnici {{ book.libraryName }}<template v-if="book.queueLength">
+                  , v vrsti {{ plural(book.queueLength, ['čaka', 'čakata', 'čakajo', 'čaka']) }} {{ book.queueLength }}
+                </template>.
+                Za izposojo in rezervacijo se prijavi kot član te knjižnice.
+              </p>
+              <div class="mt-4 flex flex-wrap gap-3">
+                <UButton
+                  size="lg"
+                  icon="i-lucide-log-in"
+                  :to="{ path: '/login', query: { redirect: route.fullPath } }"
+                >
+                  Prijava
+                </UButton>
+                <UButton
+                  size="lg"
+                  color="neutral"
+                  variant="soft"
+                  to="/register"
+                >
+                  Nov račun
+                </UButton>
+              </div>
+            </div>
+
             <!-- Held for you -->
             <div
-              v-if="myQueue?.status === 'ready'"
+              v-else-if="myQueue?.status === 'ready'"
               class="panel border-sun bg-sun/10"
             >
               <p class="font-display text-2xl text-sun">

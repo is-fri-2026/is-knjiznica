@@ -33,6 +33,18 @@ export async function requireAuthUser(event: H3Event): Promise<User> {
   return user
 }
 
+/**
+ * For endpoints a logged-out visitor may also call (the public catalogue): the
+ * caller, or null with no credentials at all. A bearer token that was sent but
+ * is invalid or expired still answers 401, so a client never mistakes an
+ * expired login for the public view.
+ */
+export async function getOptionalAuthUser(event: H3Event): Promise<User | null> {
+  const user = await getAuthUser(event)
+  if (!user && getRequestHeader(event, 'authorization')) throw unauthorized()
+  return user
+}
+
 declare module 'h3' {
   interface H3EventContext {
     authUser?: User | null
