@@ -118,6 +118,42 @@ export async function seedDemoData(db: AnyPgDb, passwordHash: string) {
       libraryId: dom!.id, bookId: jsGood!.id, userId: cene!.id, status: 'cancelled', createdAt: daysFromNow(-20), closedAt: daysFromNow(-19),
     })
 
-    return { users: { ana: ana!, bojan: bojan!, cene: cene!, dasa: dasa!, eva: eva! }, libraries: { dom: dom!, klub: klub! }, books: bookRows, copies: byLabel }
+    // More titles so the catalogue looks lived in; all their copies are on the shelf.
+    const shelfBooks = []
+    for (const { library, copyLabels, ...book } of MORE_BOOKS) {
+      const libraryId = library === 'dom' ? dom!.id : klub!.id
+      const [row] = await tx.insert(books).values({ ...book, libraryId }).returning()
+      await tx.insert(copies).values(copyLabels.map(label => ({ bookId: row!.id, libraryId, label })))
+      shelfBooks.push(row!)
+    }
+
+    return { users: { ana: ana!, bojan: bojan!, cene: cene!, dasa: dasa!, eva: eva! }, libraries: { dom: dom!, klub: klub! }, books: [...bookRows, ...shelfBooks], copies: byLabel }
   })
 }
+
+/** Titles beyond the ones the tests rely on, with the labels of their copies. */
+export const MORE_BOOKS: Array<{
+  library: 'dom' | 'klub'
+  isbn: string | null
+  title: string
+  authors: string
+  genre: string
+  language: string
+  publishedYear: number
+  description: string
+  copyLabels: string[]
+}> = [
+  { library: 'dom', isbn: '9780132350884', title: 'Clean Code', authors: 'Robert C. Martin', genre: 'računalništvo', language: 'en', publishedYear: 2008, description: 'Kako pisati berljivo kodo: imena, funkcije, komentarji in preoblikovanje.', copyLabels: ['D-050', 'D-051'] },
+  { library: 'dom', isbn: '9780135957059', title: 'The Pragmatic Programmer', authors: 'David Thomas, Andrew Hunt', genre: 'računalništvo', language: 'en', publishedYear: 2019, description: 'Nasveti za vsakdanje delo programerja, od avtomatizacije do sodelovanja v ekipi.', copyLabels: ['D-052'] },
+  { library: 'dom', isbn: '9781449373320', title: 'Designing Data-Intensive Applications', authors: 'Martin Kleppmann', genre: 'računalništvo', language: 'en', publishedYear: 2017, description: 'Podatkovne baze, replikacija, porazdeljeni sistemi in obdelava tokov podatkov.', copyLabels: ['D-053'] },
+  { library: 'dom', isbn: '9781098125974', title: 'Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow', authors: 'Aurélien Géron', genre: 'računalništvo', language: 'en', publishedYear: 2022, description: 'Praktičen uvod v strojno učenje in nevronske mreže s primeri v Pythonu.', copyLabels: ['D-054', 'D-055'] },
+  { library: 'dom', isbn: '9780262510875', title: 'Structure and Interpretation of Computer Programs', authors: 'Harold Abelson, Gerald Jay Sussman', genre: 'računalništvo', language: 'en', publishedYear: 1996, description: 'Klasičen učbenik programiranja v jeziku Scheme: abstrakcija, rekurzija in interpreterji.', copyLabels: ['D-056'] },
+  { library: 'dom', isbn: '9780465026562', title: 'Gödel, Escher, Bach', authors: 'Douglas R. Hofstadter', genre: 'matematika', language: 'en', publishedYear: 1999, description: 'Logika, glasba in umetnost: kako iz preprostih pravil nastane zavest.', copyLabels: ['D-057'] },
+  { library: 'dom', isbn: '9780062316097', title: 'Sapiens', authors: 'Yuval Noah Harari', genre: 'zgodovina', language: 'en', publishedYear: 2015, description: 'Kratka zgodovina človeštva od kognitivne do znanstvene revolucije.', copyLabels: ['D-058'] },
+  { library: 'dom', isbn: '9780451524935', title: '1984', authors: 'George Orwell', genre: 'roman', language: 'en', publishedYear: 1950, description: 'Distopični roman o nadzoru, propagandi in Velikem bratu.', copyLabels: ['D-059', 'D-060'] },
+  { library: 'dom', isbn: '9780547928227', title: 'The Hobbit', authors: 'J. R. R. Tolkien', genre: 'fantazija', language: 'en', publishedYear: 2012, description: 'Bilbo Bisagin se z dvanajstimi škrati odpravi po zaklad, ki ga varuje zmaj.', copyLabels: ['D-061'] },
+  { library: 'dom', isbn: null, title: 'Na klancu', authors: 'Ivan Cankar', genre: 'roman', language: 'sl', publishedYear: 1902, description: 'Zgodba Francke in njene družine, ki se vse življenje vzpenja po klancu revščine.', copyLabels: ['D-062'] },
+  { library: 'dom', isbn: null, title: 'Poezije', authors: 'France Prešeren', genre: 'poezija', language: 'sl', publishedYear: 1847, description: 'Zbirka Prešernovih pesmi, med njimi Sonetni venec in Krst pri Savici.', copyLabels: ['D-063'] },
+  { library: 'klub', isbn: '9780553263152', title: 'Bobby Fischer Teaches Chess', authors: 'Bobby Fischer, Stuart Margulies, Donn Mosenfelder', genre: 'šah', language: 'en', publishedYear: 1972, description: 'Programiran učbenik z več sto nalogami za matiranje nasprotnika.', copyLabels: ['K-003'] },
+  { library: 'klub', isbn: '9781890085100', title: 'Silman\'s Complete Endgame Course', authors: 'Jeremy Silman', genre: 'šah', language: 'en', publishedYear: 2007, description: 'Končnice, razvrščene po ratingu igralca: od začetnika do mojstra.', copyLabels: ['K-004'] },
+]
