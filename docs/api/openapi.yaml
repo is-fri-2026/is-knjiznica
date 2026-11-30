@@ -5,7 +5,7 @@ info:
   description: |
     Contract of the project's REST API. Keep it in sync with the implementation.
 servers:
-  - url: http://localhost:8080
+  - url: http://localhost:3000
     description: Local
   - url: https://example.invalid
     description: Production (replace)

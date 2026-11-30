@@ -1,0 +1,12 @@
+.git
+.github
+.claude
+mobile
+api-tests
+**/node_modules
+**/.nuxt
+**/.output
+**/.data
+**/.env
+**/.env.*
+!**/.env.example

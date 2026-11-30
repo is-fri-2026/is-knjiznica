@@ -1,6 +1,6 @@
 # 0001. Tehnološki sklad: Nuxt + SQLite + Drizzle
 
-- **Status:** accepted
+- **Status:** accepted; izbira baze (SQLite) nadomeščena z [0002](0002-postgresql.md)
 - **Date:** 2026-11-06
 - **Deciders:** Simon Jerina, Matej Suhadolc
 
