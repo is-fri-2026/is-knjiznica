@@ -2,7 +2,6 @@ import { renewLoan } from '#shared/utils/abilities'
 import { getLoan, renew } from '../../../../../services/circulation'
 import { getLoanDto } from '../../../../../services/lending'
 
-/** Story 6: the borrower (or a curator) renews a loan if the rules allow it. */
 export default defineEventHandler(async (event) => {
   const { libraryId, loanId } = routeIds(event, 'loanId')
   const { access } = await requireLibraryAccess(event, libraryId)

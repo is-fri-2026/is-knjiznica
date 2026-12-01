@@ -21,7 +21,6 @@ export async function createTestDb() {
 
 export type TestDb = Awaited<ReturnType<typeof createTestDb>>
 
-/** A test database filled with the demo data (password hashing is skipped). */
 export async function createSeededTestDb() {
   const db = await createTestDb()
   const seeded = await seedDemoData(db, 'not-a-real-hash')

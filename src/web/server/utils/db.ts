@@ -12,12 +12,10 @@ function createDb() {
 }
 
 export type Db = ReturnType<typeof createDb>
-/** A transaction handle, for services that must run inside `db.transaction()`. */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 let db: Db | undefined
 
-/** Lazily created, shared connection pool. */
 export function useDb(): Db {
   return (db ??= createDb())
 }

@@ -2,10 +2,8 @@ import { eq, inArray, type Column } from 'drizzle-orm'
 import type { PgAsyncDatabase } from 'drizzle-orm/pg-core'
 import type { relations } from '../db/relations'
 
-/** One library, or several (the caller's libraries, for the cross-library views). */
 export type LibraryScope = number | number[]
 
-/** `column = id` for one library, `column in (ids)` for several. */
 export const inLibraries = (column: Column, scope: LibraryScope) =>
   Array.isArray(scope) ? inArray(column, scope) : eq(column, scope)
 

@@ -2,7 +2,6 @@
 import type { LoanDto, ReservationDto } from '#shared/types/dto'
 import type { Page } from '#shared/types/api'
 
-/** Stories 4–6 across libraries: my loans, my queues and my history, everywhere I am a member. */
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Moje izposoje · Shelfie' })
 
@@ -51,27 +50,22 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
 </script>
 
 <template>
-  <div class="px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <h1 class="font-display text-4xl text-white sm:text-5xl">
-      Moje izposoje
-    </h1>
-    <p
-      v-if="rules"
-      class="mt-3 max-w-2xl text-ink-300"
-    >
-      V {{ rules.name }} imaš lahko hkrati {{ rules.maxLoans }} {{ plural(rules.maxLoans, ['knjigo', 'knjigi', 'knjige', 'knjig']) }} za {{ rules.loanDays }} dni;
-      vsako lahko podaljšaš {{ rules.maxRenewals }}-krat, če nihče ne čaka nanjo.
-    </p>
-    <p
-      v-else
-      class="mt-3 max-w-2xl text-ink-300"
-    >
-      Izposoje iz vseh tvojih knjižnic. Vsaka knjižnica ima svoja pravila za rok in podaljšanje.
-    </p>
+  <div class="page">
+    <PageHead title="Moje izposoje">
+      <template #lead>
+        <template v-if="rules">
+          V {{ rules.name }} imaš lahko hkrati {{ rules.maxLoans }} {{ plural(rules.maxLoans, ['knjigo', 'knjigi', 'knjige', 'knjig']) }} za {{ rules.loanDays }} dni;
+          vsako lahko podaljšaš {{ rules.maxRenewals }}-krat, če nihče ne čaka nanjo.
+        </template>
+        <template v-else>
+          Izposoje iz vseh tvojih knjižnic. Vsaka knjižnica ima svoja pravila za rok in podaljšanje.
+        </template>
+      </template>
+    </PageHead>
 
     <div
       v-if="libraries.length > 1"
-      class="chips mt-6"
+      class="chips mb-8"
       role="group"
       aria-label="Knjižnica"
     >
@@ -97,7 +91,6 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
       </button>
     </div>
 
-    <!-- Ready for pick-up: the one yellow thing in the app -->
     <section
       v-if="ready.length"
       class="mt-8 space-y-3"
@@ -107,7 +100,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
         v-for="r in ready"
         :key="r.id"
         :to="bookPath(r.libraryId, r.book.id)"
-        class="ready flex items-center gap-4 rounded-2xl bg-sun px-4 py-3 text-ink-950 sm:gap-5 sm:px-5 sm:py-4"
+        class="ready flex items-center gap-4 rounded-[var(--panel-radius)] bg-sun px-4 py-3 text-ink-950 sm:gap-5 sm:px-5 sm:py-4"
       >
         <div class="w-12 shrink-0 sm:w-14">
           <BookCover
@@ -120,7 +113,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
             {{ r.book.title }} te čaka.
           </p>
           <p class="mt-1 text-sm font-medium sm:text-base">
-            Izvod <strong class="font-mono">{{ r.copyLabel }}</strong> je pridržan do {{ formatWeekday(r.readyUntil!) }} ({{ relativeDays(r.readyUntil!) }}). Daj ga skrbniku v izposojo.
+            Izvod <strong class="font-mono">{{ r.copyLabel }}</strong> je pridržan do {{ formatWeekday(r.readyUntil!) }} ({{ relativeDays(r.readyUntil!) }}). Prevzemi ga pri skrbniku.
           </p>
           <p
             v-if="many"
@@ -144,7 +137,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
         { label: 'Zgodovina', slot: 'history' as const },
       ]"
       variant="link"
-      :ui="{ list: 'border-b-2 border-ink-800', trigger: 'text-base font-bold' }"
+      :ui="{ list: 'border-b border-ink-800', trigger: 'text-base font-bold' }"
     >
       <template #loans>
         <div
@@ -164,7 +157,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
           <li
             v-for="l in active.items"
             :key="l.id"
-            class="flex gap-4 rounded-2xl border-2 p-4 sm:gap-5"
+            class="flex gap-4 rounded-[var(--panel-radius)] border p-4 sm:gap-5"
             :class="l.overdue ? 'border-ember/60 bg-ember/10' : 'border-ink-800 bg-ink-900'"
           >
             <NuxtLink
@@ -179,7 +172,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
             <div class="flex min-w-0 flex-1 flex-col">
               <NuxtLink
                 :to="bookPath(l.libraryId, l.book.id)"
-                class="font-display text-lg leading-tight break-words text-white hover:text-sakura-300 sm:text-xl"
+                class="font-display text-lg leading-tight break-words text-ink-50 hover:text-brass-300 sm:text-xl"
               >
                 {{ l.book.title }}
               </NuxtLink>
@@ -221,14 +214,14 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
           v-else
           class="mt-6 max-w-xl"
         >
-          <p class="font-display text-xl text-white">
+          <p class="font-display text-xl text-ink-50">
             Trenutno nimaš izposojenih knjig.
           </p>
           <p class="mt-2 text-ink-300">
             Poišči knjigo v katalogu; ko jo vzameš s police, ti jo skrbnik izposodi in rok se pojavi tukaj.
           </p>
           <UButton
-            to="/catalog"
+            to="/"
             class="mt-4"
             color="neutral"
             variant="soft"
@@ -246,7 +239,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
           <li
             v-for="r in waiting"
             :key="r.id"
-            class="flex items-center gap-4 overflow-hidden rounded-2xl border-2 border-ink-800 bg-ink-900 p-4"
+            class="flex items-center gap-4 overflow-hidden rounded-[var(--panel-radius)] border border-ink-800 bg-ink-900 p-4"
           >
             <span
               class="numeral-outline w-14 shrink-0 text-center text-[4.5rem] text-sky"
@@ -255,7 +248,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
             <div class="min-w-0 flex-1">
               <NuxtLink
                 :to="bookPath(r.libraryId, r.book.id)"
-                class="font-display line-clamp-2 text-lg leading-tight text-white hover:text-sakura-300"
+                class="font-display line-clamp-2 text-lg leading-tight text-ink-50 hover:text-brass-300"
               >
                 {{ r.book.title }}
               </NuxtLink>
@@ -285,19 +278,19 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
           v-else
           class="mt-6 max-w-xl text-ink-300"
         >
-          Nisi v nobeni čakalni vrsti. Ko so vsi izvodi knjige izposojeni, jo na njeni strani lahko rezerviraš.
+          Na strani knjige lahko rezerviraš prost izvod za prevzem ali se pridružiš čakalni vrsti.
         </p>
       </template>
 
       <template #history>
         <div class="mt-6 grid grid-cols-1 gap-10 xl:grid-cols-2">
           <section>
-            <h2 class="font-display text-lg text-white">
+            <h2 class="font-display text-lg text-ink-50">
               Vrnjene knjige
             </h2>
             <ul
               v-if="history?.items.length"
-              class="mt-3 divide-y-2 divide-ink-800 rounded-xl border-2 border-ink-800"
+              class="mt-3 divide-y divide-ink-800 rounded-xl border border-ink-800"
             >
               <li
                 v-for="l in history.items"
@@ -306,7 +299,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
               >
                 <NuxtLink
                   :to="bookPath(l.libraryId, l.book.id)"
-                  class="min-w-0 truncate font-bold text-white hover:text-sakura-300"
+                  class="min-w-0 truncate font-bold text-ink-50 hover:text-brass-300"
                 >{{ l.book.title }}</NuxtLink>
                 <span class="tabular shrink-0 font-mono text-ink-300">{{ formatShort(l.checkedOutAt) }} – {{ formatShort(l.returnedAt!) }}</span>
               </li>
@@ -319,12 +312,12 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
             </p>
           </section>
           <section>
-            <h2 class="font-display text-lg text-white">
+            <h2 class="font-display text-lg text-ink-50">
               Zaključene rezervacije
             </h2>
             <ul
               v-if="closed?.items.length"
-              class="mt-3 divide-y-2 divide-ink-800 rounded-xl border-2 border-ink-800"
+              class="mt-3 divide-y divide-ink-800 rounded-xl border border-ink-800"
             >
               <li
                 v-for="r in closed.items"
@@ -333,7 +326,7 @@ const rules = computed(() => (library.value ? libraryOf(library.value) : librari
               >
                 <NuxtLink
                   :to="bookPath(r.libraryId, r.book.id)"
-                  class="min-w-0 truncate font-bold text-white hover:text-sakura-300"
+                  class="min-w-0 truncate font-bold text-ink-50 hover:text-brass-300"
                 >{{ r.book.title }}</NuxtLink>
                 <span class="shrink-0 text-ink-300">{{ reservationStatus[r.status] }} · <span class="tabular font-mono">{{ formatShort(r.closedAt ?? r.createdAt) }}</span></span>
               </li>

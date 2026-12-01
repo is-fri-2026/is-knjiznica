@@ -33,10 +33,44 @@ export interface LibrarySummaryDto extends LibraryRulesDto {
   myMembership: MyMembershipDto
   bookCount: number
   memberCount: number
-  /** The caller's own active loans / ready reservations in this library. */
   myActiveLoans: number
   myOverdueLoans: number
   myReadyReservations: number
+  /** Membership requests waiting for a decision (curators and admins only, otherwise 0). */
+  pendingRequests: number
+}
+
+export interface MembershipRequestDto {
+  userId: number
+  name: string
+  email: string
+  requestedAt: string
+}
+
+export interface LibraryDirectoryEntryDto {
+  id: number
+  name: string
+  slug: string
+  description: string | null
+  bookCount: number
+  memberCount: number
+  myMembership: Pick<MyMembershipDto, 'role' | 'status'> | null
+  requested: boolean
+}
+
+export type LibraryRequestStatus = 'pending' | 'approved' | 'rejected'
+
+export interface LibraryRequestDto extends LibraryRulesDto {
+  id: number
+  name: string
+  description: string | null
+  reason: string
+  status: LibraryRequestStatus
+  decisionNote: string | null
+  requestedBy: UserDto
+  createdAt: string
+  reviewedAt: string | null
+  libraryId: number | null
 }
 
 export interface LibraryDetailDto extends LibrarySummaryDto {
@@ -57,14 +91,12 @@ export interface BookSummaryDto {
   language: string | null
   publishedYear: number | null
   coverUrl: string | null
-  /** The library the book belongs to (the cross-library catalogue mixes several). */
   libraryId: number
   libraryName: string
   /** Copies that can be lent (excludes lost and withdrawn). */
   totalCopies: number
   availableCopies: number
   queueLength: number
-  /** The caller's relation to the book, if any. */
   myLoanDueAt: string | null
   myReservation: { status: ReservationStatus, position: number | null, readyUntil: string | null } | null
 }
@@ -97,8 +129,8 @@ export interface BookDetailDto extends BookSummaryDto {
   createdAt: string
   copies: CopyDto[]
   queue: QueueEntryDto[]
-  /** Why the caller cannot reserve right now, or null if they can. */
   reserveBlockedReason: string | null
+  membership: 'active' | 'blocked' | 'requested' | null
   myLoan: { id: number, copyLabel: string, dueAt: string, renewCount: number, canRenew: boolean, renewBlockedReason: string | null } | null
 }
 
@@ -148,6 +180,5 @@ export interface MemberDto {
 
 export interface CheckInResultDto {
   loan: LoanDto
-  /** Set when the returned copy went on hold for the next member in the queue. */
   heldFor: { userId: number, userName: string, readyUntil: string } | null
 }

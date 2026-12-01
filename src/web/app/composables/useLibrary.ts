@@ -2,7 +2,6 @@ import type { LibraryDetailDto, LibrarySummaryDto, UserDto } from '#shared/types
 import type { LibraryAccess } from '#shared/utils/abilities'
 import { hasRole } from '#shared/utils/roles'
 
-/** The `[libraryId]` of the current route, or null outside a library. */
 export function useLibraryId() {
   const route = useRoute()
   return computed(() => {
@@ -12,10 +11,6 @@ export function useLibraryId() {
   })
 }
 
-/**
- * The current library with the caller's membership; shared by the layout and pages.
- * A logged-out visitor (browsing the public catalogue) has no membership, so nothing is fetched.
- */
 export function useLibrary() {
   const libraryId = useLibraryId()
   const { loggedIn } = useUserSession()
@@ -34,11 +29,9 @@ export function useLibrary() {
   return { libraryId, library: data, error, refresh, status, access, isCurator, isAdmin, isBlocked }
 }
 
-/** The signed-in user and every library they belong to (nothing is fetched when logged out). */
 export function useMe() {
   const { loggedIn } = useUserSession()
-  return useApi<{ user: UserDto, libraries: LibrarySummaryDto[] }>('/api/me', { key: 'me', immediate: loggedIn.value })
+  return useApi<{ user: UserDto & { siteAdmin: boolean }, libraries: LibrarySummaryDto[], pendingLibraryRequests: number }>('/api/me', { key: 'me', immediate: loggedIn.value })
 }
 
-/** Base path of the current library's pages. */
 export const libraryPath = (libraryId: number | null, path = '') => `/libraries/${libraryId}${path}`

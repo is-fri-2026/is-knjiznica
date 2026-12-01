@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MemberDto } from '#shared/types/dto'
+import type { MemberDto, MembershipRequestDto } from '#shared/types/dto'
 import { type LibraryRole, roleLabels } from '#shared/utils/roles'
 
 definePageMeta({ middleware: 'auth' })
@@ -11,6 +11,11 @@ const { data: me } = useMe()
 const { libraryId, isCurator, isAdmin, refresh: refreshLibrary } = useLibrary()
 const base = computed(() => `/api/libraries/${libraryId.value}`)
 const { data: members, refresh, status } = useApi<MemberDto[]>(() => `${base.value}/members`, { immediate: isCurator.value, watch: [isCurator] })
+
+const { data: requests, refresh: refreshRequests } = useApi<MembershipRequestDto[]>(() => `${base.value}/membership-requests`, { immediate: isCurator.value, watch: [isCurator] })
+const { refresh: refreshMe } = useMe()
+const approve = (r: MembershipRequestDto) => act(`req-${r.userId}`, () => $api(`${base.value}/membership-requests/${r.userId}/approve`, { method: 'POST' }), `${r.name} je zdaj član`)
+const decline = (r: MembershipRequestDto) => act(`req-${r.userId}`, () => $api(`${base.value}/membership-requests/${r.userId}`, { method: 'DELETE' }), `Prošnja osebe ${r.name} je zavrnjena`)
 
 const filter = ref('')
 const shown = computed(() => {
@@ -24,7 +29,7 @@ async function act(key: string, fn: () => Promise<unknown>, msg: string) {
   try {
     await fn()
     toast.add({ title: msg, color: 'success', icon: 'i-lucide-check' })
-    await Promise.all([refresh(), refreshLibrary()])
+    await Promise.all([refresh(), refreshLibrary(), refreshRequests(), refreshMe()])
   }
   catch (e) {
     toast.add({ title: 'Ni šlo', description: problemMessage(e), color: 'error' })
@@ -34,7 +39,6 @@ async function act(key: string, fn: () => Promise<unknown>, msg: string) {
   }
 }
 
-// --- add (admin)
 const newEmail = ref('')
 const newRole = ref<LibraryRole>('member')
 async function add() {
@@ -45,7 +49,6 @@ async function add() {
 const roleItems = (['member', 'curator', 'admin'] as const).map(r => ({ label: roleLabels[r], value: r }))
 const setRole = (m: MemberDto, role: LibraryRole) => act(`role-${m.userId}`, () => $api(`${base.value}/members/${m.userId}`, { method: 'PATCH', body: { role } }), `${m.name} je zdaj ${roleLabels[role]}`)
 
-// --- block with a reason
 const blocking = ref<MemberDto | null>(null)
 const reason = ref('')
 async function confirmBlock() {
@@ -67,53 +70,107 @@ const canBlock = (m: MemberDto) => m.userId !== me.value?.user.id && (m.role ===
 </script>
 
 <template>
-  <div class="px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <h1 class="font-display text-4xl text-white sm:text-5xl">
-      Člani
-    </h1>
-    <p class="mt-3 max-w-2xl text-ink-300">
-      Člani si izposojajo in rezervirajo, skrbniki vodijo izposojo in zbirko, administratorji še člane in pravila.
-    </p>
+  <div class="page">
+    <PageHead
+      title="Člani"
+      lead="Člani si izposojajo in rezervirajo, skrbniki vodijo izposojo in zbirko, administratorji še člane in pravila."
+    />
 
     <UAlert
       v-if="!isCurator"
-      class="mt-6"
       color="neutral"
       variant="subtle"
       title="Seznam članov vidijo skrbniki knjižnice."
     />
 
     <template v-else>
+      <section
+        v-if="requests?.length"
+        class="mb-10 max-w-3xl rounded-[var(--panel-radius)] border border-brass-700 bg-brass-950/40 p-5"
+        aria-labelledby="requests-title"
+      >
+        <h2
+          id="requests-title"
+          class="font-display text-2xl text-ink-50"
+        >
+          Prošnje za članstvo <span class="font-sans text-sm text-brass-300 tabular">{{ requests.length }}</span>
+        </h2>
+        <ul class="mt-4 divide-y divide-ink-800">
+          <li
+            v-for="r in requests"
+            :key="r.userId"
+            class="flex flex-wrap items-center justify-between gap-3 py-3"
+          >
+            <div class="min-w-0">
+              <p class="font-medium text-ink-50">
+                {{ r.name }}
+              </p>
+              <p class="text-sm text-ink-300">
+                {{ r.email }} · {{ relativeDays(r.requestedAt) }}
+              </p>
+            </div>
+            <div class="flex gap-2">
+              <UButton
+                icon="i-lucide-check"
+                :loading="busy === `req-${r.userId}`"
+                @click="approve(r)"
+              >
+                Sprejmi
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="soft"
+                :disabled="busy === `req-${r.userId}`"
+                @click="decline(r)"
+              >
+                Zavrni
+              </UButton>
+            </div>
+          </li>
+        </ul>
+      </section>
+
       <form
         v-if="isAdmin"
-        class="mt-8 flex max-w-3xl flex-wrap items-end gap-3 rounded-2xl border-2 border-ink-800 bg-ink-900/60 p-5"
+        class="mt-8 grid max-w-3xl items-end gap-x-3 gap-y-2 rounded-[var(--panel-radius)] border border-ink-800 bg-ink-900/60 p-5 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"
         @submit.prevent="add"
       >
         <UFormField
           label="Dodaj člana z e-naslovom"
-          help="Oseba mora že imeti račun v Shelfie."
-          class="min-w-64 flex-1"
+          class="min-w-0 sm:col-start-1 sm:row-start-1"
         >
           <UInput
             v-model="newEmail"
             type="email"
             placeholder="ime@dom.si"
+            aria-describedby="member-email-help"
             size="lg"
             class="w-full"
           />
         </UFormField>
-        <UFormField label="Vloga">
+        <p
+          id="member-email-help"
+          class="text-sm text-ink-300 sm:col-span-3 sm:row-start-2"
+        >
+          Oseba mora že imeti račun v Shelfie.
+        </p>
+        <UFormField
+          label="Vloga"
+          class="mt-2 sm:col-start-2 sm:row-start-1 sm:mt-0"
+        >
           <USelect
             v-model="newRole"
             :items="roleItems"
+            :content="{ bodyLock: false }"
             size="lg"
-            class="w-40"
+            class="w-full"
           />
         </UFormField>
         <UButton
           type="submit"
           size="lg"
           icon="i-lucide-user-plus"
+          class="mt-1 justify-self-start sm:col-start-3 sm:row-start-1 sm:mt-0"
           :loading="busy === 'add'"
           :disabled="!newEmail.includes('@')"
         >
@@ -129,6 +186,7 @@ const canBlock = (m: MemberDto) => m.userId !== me.value?.user.id && (m.role ===
           v-model="filter"
           icon="i-lucide-search"
           placeholder="Išči po imenu ali e-naslovu"
+          aria-label="Išči člane po imenu ali e-naslovu"
           class="w-full sm:w-80"
         />
       </div>
@@ -145,7 +203,7 @@ const canBlock = (m: MemberDto) => m.userId !== me.value?.user.id && (m.role ===
       </div>
       <div
         v-else
-        class="relative mt-4 overflow-x-auto rounded-xl border-2 border-ink-800"
+        class="relative mt-4 overflow-x-auto rounded-xl border border-ink-800"
       >
         <table class="w-full min-w-[760px] text-left text-sm">
           <thead class="bg-ink-900 text-ink-300">
@@ -167,13 +225,13 @@ const canBlock = (m: MemberDto) => m.userId !== me.value?.user.id && (m.role ===
               </th>
             </tr>
           </thead>
-          <tbody class="divide-y-2 divide-ink-800">
+          <tbody class="divide-y divide-ink-800">
             <tr
               v-for="m in shown"
               :key="m.userId"
             >
               <td class="px-4 py-3">
-                <p class="font-bold text-white">
+                <p class="font-bold text-ink-50">
                   {{ m.name }} <span
                     v-if="m.userId === me?.user.id"
                     class="font-medium text-ink-400"
@@ -188,6 +246,7 @@ const canBlock = (m: MemberDto) => m.userId !== me.value?.user.id && (m.role ===
                   v-if="isAdmin"
                   :model-value="m.role"
                   :items="roleItems"
+                  :content="{ bodyLock: false }"
                   size="sm"
                   class="w-36"
                   :loading="busy === `role-${m.userId}`"

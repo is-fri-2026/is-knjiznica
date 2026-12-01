@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { sl } from '@nuxt/ui/locale'
 
-useHead({ htmlAttrs: { lang: 'sl' } })
+useHead({
+  htmlAttrs: { lang: 'sl' },
+  link: ['cinzel-latin', 'cinzel-latin-ext'].map(f => ({ rel: 'preload', as: 'font', type: 'font/woff2', href: `/fonts/${f}.woff2`, crossorigin: '' })),
+})
 </script>
 
 <template>
@@ -11,7 +14,7 @@ useHead({ htmlAttrs: { lang: 'sl' } })
   >
     <NuxtRouteAnnouncer />
     <NuxtLoadingIndicator
-      color="#ff4f8b"
+      color="#d9a845"
       :height="3"
     />
     <NuxtLayout>

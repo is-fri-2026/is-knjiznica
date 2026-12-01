@@ -8,7 +8,6 @@ const body = z.object({
   status: z.enum(['available', 'lost', 'withdrawn']).optional(),
 })
 
-/** Story 2: relabel a copy, or mark it lost / withdrawn / found. */
 export default defineEventHandler(async (event) => {
   const { libraryId, copyId } = routeIds(event, 'copyId')
   const { access } = await requireLibraryAccess(event, libraryId)

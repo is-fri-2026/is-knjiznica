@@ -30,7 +30,6 @@ const pgCodeMessages: Record<string, string> = {
   23514: 'Sprememba krši pravilo knjižnice.',
 }
 
-/** Constraint / trigger names from server/db/schema.ts and the rules migration. */
 const constraintMessages: Record<string, string> = {
   library_has_admin: 'Knjižnica mora imeti vsaj enega aktivnega administratorja.',
   copy_in_circulation: 'Izvod je izposojen ali na prevzemu.',

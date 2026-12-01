@@ -3,33 +3,17 @@ import { defineAbility, deny } from 'nuxt-authorization/utils'
 import type { LibraryRole, MembershipStatus } from './roles'
 import { hasRole, roleLabels } from './roles'
 
-/**
- * The caller's membership in the library the request is about, or null if they
- * are not a member. Load it with `getLibraryAccess` / `requireLibraryAccess`
- * (server/utils/access.ts) before calling `authorize`.
- */
 export interface LibraryAccess {
   role: LibraryRole
   status: MembershipStatus
 }
 
-/** The member an action is aimed at (block, change role, remove). */
 export interface MemberTarget {
   userId: number
   role: LibraryRole
 }
 
-/**
- * Authorization rules from docs/proposal.md ("Pravila avtorizacije") and
- * docs/permissions.md (full matrix).
- * Server: `await authorize(event, ability, ...args)` after `requireAuthUser(event)`.
- * Client: `<Can :ability="ability" :args="[...]">` or `await allows(ability, ...args)`.
- *
- * - Non-members get 404 so they cannot discover a library.
- * - Members without the needed role get 403.
- * - Blocked members keep read access (catalogue, their own loans) but cannot
- *   reserve, renew or act as curator/admin until unblocked.
- */
+/** See docs/permissions.md for the full access matrix. */
 function requireRole(access: LibraryAccess | null, required: LibraryRole, opts: { allowBlocked?: boolean } = {}) {
   if (!access) return deny({ statusCode: 404, message: 'Te knjižnice ni.' })
   if (access.status === 'blocked' && !opts.allowBlocked) {
@@ -46,42 +30,33 @@ function ownOrRole(user: User, access: LibraryAccess | null, ownerId: number, ro
   const allowed = requireRole(access, 'member', opts)
   if (allowed !== true) return allowed
   if (ownerId === user.id) return true
-  // Acting on someone else's resource always needs an active membership.
   return requireRole(access, role)
 }
 
-// ---------------------------------------------------------------------------
-// Account-level (no library yet)
-// ---------------------------------------------------------------------------
+const siteAdminOnly = (siteAdmin: boolean) =>
+  siteAdmin || deny({ statusCode: 403, message: 'To lahko naredi samo skrbnik Shelfieja.' })
 
-/** Any signed-in user may create a library; they become its admin. */
-export const createLibrary = defineAbility((_user: User) => true)
+export const requestLibrary = defineAbility((_user: User) => true)
 
-// ---------------------------------------------------------------------------
-// Member
-// ---------------------------------------------------------------------------
+export const createLibrary = defineAbility((_user: User, siteAdmin: boolean) => siteAdminOnly(siteAdmin))
 
-/** See the library's name, rules, catalogue and availability. */
+export const reviewLibraryRequests = defineAbility((_user: User, siteAdmin: boolean) => siteAdminOnly(siteAdmin))
+
 export const viewLibrary = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'member', { allowBlocked: true }))
 
-/** Search the catalogue and see availability. */
 export const viewCatalog = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'member', { allowBlocked: true }))
 
-/** Join a book's queue. */
 export const reserveBook = defineAbility((_user: User, access: LibraryAccess | null) =>
-  requireRole(access, 'member'))
+  access ? requireRole(access, 'member') : deny({ statusCode: 403, message: 'Za rezervacijo moraš biti član te knjižnice.' }))
 
-/** See a member's loans and reservations: their own (even when blocked), or anyone's for curators. */
 export const viewMemberLoans = defineAbility((user: User, access: LibraryAccess | null, memberId: number) =>
   ownOrRole(user, access, memberId, 'curator', { allowBlocked: true }))
 
-/** Renew a loan: the borrower themself, or a curator. */
 export const renewLoan = defineAbility((user: User, access: LibraryAccess | null, loan: { userId: number }) =>
   ownOrRole(user, access, loan.userId, 'curator'))
 
-/** Cancel a reservation: the member who made it (even when blocked), or a curator. */
 export const cancelReservation = defineAbility((user: User, access: LibraryAccess | null, reservation: { userId: number }) =>
   ownOrRole(user, access, reservation.userId, 'curator', { allowBlocked: true }))
 
@@ -93,19 +68,15 @@ export const cancelReservation = defineAbility((user: User, access: LibraryAcces
 export const leaveLibrary = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'member'))
 
-// ---------------------------------------------------------------------------
-// Curator
-// ---------------------------------------------------------------------------
-
-/** Add, edit, withdraw and remove books and copies; import CSV. */
 export const manageCollection = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'curator'))
 
-/** Check out and check in copies; see all loans, overdue loans and the reservation queues. */
 export const manageLoans = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'curator'))
 
-/** List the library's members (to pick a borrower, see who is blocked). */
+export const reviewMembershipRequests = defineAbility((_user: User, access: LibraryAccess | null) =>
+  requireRole(access, 'curator'))
+
 export const viewMembers = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'curator'))
 
@@ -123,11 +94,6 @@ export const blockMember = defineAbility((user: User, access: LibraryAccess | nu
   return true
 })
 
-// ---------------------------------------------------------------------------
-// Admin
-// ---------------------------------------------------------------------------
-
-/** Edit the library's name, description and loan rules. */
 export const manageLibrary = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'admin'))
 
@@ -139,6 +105,5 @@ export const manageLibrary = defineAbility((_user: User, access: LibraryAccess |
 export const manageMembers = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'admin'))
 
-/** Delete the library with its whole collection and history. */
 export const deleteLibrary = defineAbility((_user: User, access: LibraryAccess | null) =>
   requireRole(access, 'admin'))

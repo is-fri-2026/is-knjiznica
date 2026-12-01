@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-/** Gives every request a correlation ID (X-Request-Id) and logs API requests as JSON. */
 export default defineNitroPlugin((nitro) => {
   const started = new WeakMap<object, number>()
 

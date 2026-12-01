@@ -7,7 +7,6 @@ function jwtConfig() {
   return { ...jwt, key: new TextEncoder().encode(jwt.secret) }
 }
 
-/** Issues a bearer access token for the mobile app and the agent. */
 export async function signAccessToken(user: User) {
   const { key, issuer, audience, expiresIn } = jwtConfig()
   return new SignJWT({ email: user.email, name: user.name })
@@ -20,7 +19,6 @@ export async function signAccessToken(user: User) {
     .sign(key)
 }
 
-/** Checks signature, exp, iss and aud. Returns null for any invalid token. */
 export async function verifyAccessToken(token: string): Promise<User | null> {
   const { key, issuer, audience } = jwtConfig()
   try {

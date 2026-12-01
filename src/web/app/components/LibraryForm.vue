@@ -2,15 +2,26 @@
 import type { Form, FormSubmitEvent } from '@nuxt/ui'
 import type { LibraryFormData } from '~/utils/schemas'
 
-/** Name, description and loan rules of a library (create and settings). */
 const props = defineProps<{
-  initial?: { name: string, description: string | null, loanDays: number, maxLoans: number, maxRenewals: number, holdDays: number }
+  withReason?: boolean
+  initial?: {
+    name: string
+    description: string | null
+    loanDays: number
+    maxLoans: number
+    maxRenewals: number
+    holdDays: number
+  }
   submitLabel: string
   disabled?: boolean
 }>()
-const emit = defineEmits<{ submit: [data: Schema, form: Form<Schema> | null] }>()
+const emit = defineEmits<{
+  submit: [data: Schema, form: Form<Schema> | null]
+}>()
 
-const schema = libraryFormSchema
+const schema = computed(() =>
+  props.withReason ? libraryRequestFormSchema : libraryFormSchema,
+)
 type Schema = LibraryFormData
 
 const state = reactive({
@@ -20,6 +31,7 @@ const state = reactive({
   maxLoans: props.initial?.maxLoans ?? 3,
   maxRenewals: props.initial?.maxRenewals ?? 2,
   holdDays: props.initial?.holdDays ?? 3,
+  reason: '',
 })
 const form = useTemplateRef<Form<Schema>>('form')
 const loading = defineModel<boolean>('loading', { default: false })
@@ -29,10 +41,30 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
 }
 
 const rules = [
-  { key: 'loanDays', label: 'Trajanje izposoje', unit: 'dni', help: 'Rok vračila je danes + toliko dni; podaljšanje ga premakne za enako.' },
-  { key: 'maxLoans', label: 'Največ hkratnih izposoj', unit: 'knjig', help: 'Na člana, hkrati.' },
-  { key: 'maxRenewals', label: 'Največ podaljšanj', unit: 'krat', help: '0 pomeni brez podaljševanja.' },
-  { key: 'holdDays', label: 'Rok za prevzem rezervacije', unit: 'dni', help: 'Toliko časa vrnjen izvod čaka prvega v vrsti.' },
+  {
+    key: 'loanDays',
+    label: 'Trajanje izposoje',
+    unit: 'dni',
+    help: 'Rok vračila je danes + toliko dni; podaljšanje ga premakne za enako.',
+  },
+  {
+    key: 'maxLoans',
+    label: 'Največ hkratnih izposoj',
+    unit: 'knjig',
+    help: 'Na člana, hkrati.',
+  },
+  {
+    key: 'maxRenewals',
+    label: 'Največ podaljšanj',
+    unit: 'krat',
+    help: '0 pomeni brez podaljševanja.',
+  },
+  {
+    key: 'holdDays',
+    label: 'Rok za prevzem rezervacije',
+    unit: 'dni',
+    help: 'Toliko časa vrnjen izvod čaka prvega v vrsti.',
+  },
 ] as const
 </script>
 
@@ -70,10 +102,25 @@ const rules = [
           class="w-full"
         />
       </UFormField>
+      <UFormField
+        v-if="withReason"
+        label="Za koga je knjižnica?"
+        name="reason"
+        help="Opiši, kdo si bo izposojal, kje so knjige in približno koliko jih je. Odgovor prebere skrbnik Shelfieja."
+        required
+      >
+        <UTextarea
+          v-model="state.reason"
+          :rows="3"
+          autoresize
+          class="w-full"
+          placeholder="npr. Za stanovalce 2. nadstropja, okoli 60 knjig na polici v skupnem prostoru."
+        />
+      </UFormField>
     </div>
 
     <fieldset>
-      <legend class="font-display text-xl text-white">
+      <legend class="font-display text-xl text-ink-50">
         Pravila izposoje
       </legend>
       <div class="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">

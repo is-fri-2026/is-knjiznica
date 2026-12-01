@@ -1,6 +1,6 @@
 import { z } from 'zod'
+import { ISBN_PATTERN, normalizeIsbn } from '#shared/utils/isbn'
 
-/** Client-side form schemas (the server validates again with its own). */
 export const libraryFormSchema = z.object({
   name: z.string().trim().min(1, 'Vpiši ime knjižnice.').max(120),
   description: z.string().max(1000).optional(),
@@ -8,13 +8,18 @@ export const libraryFormSchema = z.object({
   maxLoans: z.number().int().min(1, 'Vsaj 1.').max(50),
   maxRenewals: z.number().int().min(0).max(20),
   holdDays: z.number().int().min(1, 'Vsaj 1 dan.').max(60),
+  reason: z.string().max(1000).optional(),
 })
 export type LibraryFormData = z.output<typeof libraryFormSchema>
+
+export const libraryRequestFormSchema = libraryFormSchema.extend({
+  reason: z.string().trim().min(1, 'Napiši, za koga je knjižnica in kje so knjige.').max(1000),
+})
 
 export const bookFormSchema = z.object({
   title: z.string().trim().min(1, 'Vpiši naslov.').max(300),
   authors: z.string().trim().min(1, 'Vpiši avtorja.').max(300),
-  isbn: z.string().trim().max(20).refine(v => !v || /^([0-9]{9}[0-9X]|[0-9]{13})$/.test(v.replace(/[\s-]/g, '').toUpperCase()), 'ISBN ima 10 ali 13 števk.').optional(),
+  isbn: z.string().trim().max(20).refine(v => !v || ISBN_PATTERN.test(normalizeIsbn(v)), 'ISBN ima 10 ali 13 števk.').optional(),
   genre: z.string().trim().max(60).optional(),
   language: z.string().optional(),
   publishedYear: z.number().int().min(0).max(3000).nullish(),

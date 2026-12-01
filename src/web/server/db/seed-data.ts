@@ -1,30 +1,26 @@
 import { sql } from 'drizzle-orm'
 import type { PgAsyncDatabase } from 'drizzle-orm/pg-core'
+import { insertExpandedShelf } from './demo-shelf'
 import { books, copies, libraries, loans, memberships, reservations, users } from './schema'
 
-/** Any Drizzle PostgreSQL database or transaction (node-postgres in the app, PGlite in tests). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyPgDb = PgAsyncDatabase<any, any>
+export type AnyPgDb = PgAsyncDatabase<any, any>
 
 export const DEMO_PASSWORD = 'shelfie-demo'
 
 const day = 24 * 60 * 60 * 1000
 const daysFromNow = (n: number) => new Date(Date.now() + n * day)
 
-/**
- * Demo data that exercises every role and state: two libraries, an admin,
- * a curator, members (one blocked, one in both libraries), available / on loan /
- * on hold / lost copies, an overdue loan, and a reservation queue.
- * Every user's password is DEMO_PASSWORD; pass its hash in `passwordHash`.
- */
 export async function seedDemoData(db: AnyPgDb, passwordHash: string) {
   return db.transaction(async (tx) => {
-    const [ana, bojan, cene, dasa, eva] = await tx.insert(users).values([
-      { email: 'ana@shelfie.test', name: 'Ana Admin', passwordHash },
-      { email: 'bojan@shelfie.test', name: 'Bojan Skrbnik', passwordHash },
-      { email: 'cene@shelfie.test', name: 'Cene Član', passwordHash },
-      { email: 'dasa@shelfie.test', name: 'Daša Blokirana', passwordHash },
-      { email: 'eva@shelfie.test', name: 'Eva Dvojna', passwordHash },
+    const [ana, bojan, cene, dasa, eva, filip, gaja] = await tx.insert(users).values([
+      { email: 'ana@shelfie.test', name: 'Ana · admin Doma, skrbnica Shelfieja', passwordHash, isSiteAdmin: true },
+      { email: 'bojan@shelfie.test', name: 'Bojan · skrbnik Doma', passwordHash },
+      { email: 'cene@shelfie.test', name: 'Cene · član Doma', passwordHash },
+      { email: 'dasa@shelfie.test', name: 'Daša · blokirana v Domu', passwordHash },
+      { email: 'eva@shelfie.test', name: 'Eva · članica Doma, admin Kluba', passwordHash },
+      { email: 'filip@shelfie.test', name: 'Filip · brez knjižnice', passwordHash },
+      { email: 'gaja@shelfie.test', name: 'Gaja · samo skrbnica Shelfieja', passwordHash, isSiteAdmin: true },
     ]).returning()
 
     const [dom, klub] = await tx.insert(libraries).values([
@@ -83,20 +79,15 @@ export async function seedDemoData(db: AnyPgDb, passwordHash: string) {
       return loan!
     }
 
-    // CLRS: 2 of 3 on loan, one of them overdue.
     await checkout('D-001', cene!.id, daysFromNow(-10), 21)
-    await checkout('D-002', eva!.id, daysFromNow(-30), 21) // overdue by 9 days
-    // Uvod v podatkovne baze: on loan, renewed once, with a queue of one.
+    await checkout('D-002', eva!.id, daysFromNow(-30), 21)
     await checkout('D-010', cene!.id, daysFromNow(-25), 21, 1)
-    // A returned loan, for history.
     const past = await checkout('D-020', eva!.id, daysFromNow(-60), 21)
     await tx.update(loans).set({ returnedAt: daysFromNow(-45), returnedTo: bojan!.id }).where(sql`${loans.id} = ${past.id}`)
     await tx.update(copies).set({ status: 'available' }).where(sql`${copies.id} = ${byLabel['D-020']!.id}`)
-    // Klub: one loan.
     await checkout('K-001', eva!.id, daysFromNow(-3), 14)
 
     await tx.insert(reservations).values([
-      // Waiting for the database book (only copy on loan).
       { libraryId: dom!.id, bookId: baze!.id, userId: eva!.id, createdAt: daysFromNow(-5) },
     ])
 
@@ -113,12 +104,10 @@ export async function seedDemoData(db: AnyPgDb, passwordHash: string) {
       readyAt: daysFromNow(-1),
       readyUntil: daysFromNow(2),
     })
-    // A cancelled one, for history.
     await tx.insert(reservations).values({
       libraryId: dom!.id, bookId: jsGood!.id, userId: cene!.id, status: 'cancelled', createdAt: daysFromNow(-20), closedAt: daysFromNow(-19),
     })
 
-    // More titles so the catalogue looks lived in; all their copies are on the shelf.
     const shelfBooks = []
     for (const { library, copyLabels, ...book } of MORE_BOOKS) {
       const libraryId = library === 'dom' ? dom!.id : klub!.id
@@ -127,7 +116,8 @@ export async function seedDemoData(db: AnyPgDb, passwordHash: string) {
       shelfBooks.push(row!)
     }
 
-    return { users: { ana: ana!, bojan: bojan!, cene: cene!, dasa: dasa!, eva: eva! }, libraries: { dom: dom!, klub: klub! }, books: [...bookRows, ...shelfBooks], copies: byLabel }
+    const expandedShelf = await insertExpandedShelf(tx, dom!.id, klub!.id)
+    return { users: { ana: ana!, bojan: bojan!, cene: cene!, dasa: dasa!, eva: eva!, filip: filip!, gaja: gaja! }, libraries: { dom: dom!, klub: klub! }, books: [...bookRows, ...shelfBooks, ...expandedShelf], copies: byLabel }
   })
 }
 

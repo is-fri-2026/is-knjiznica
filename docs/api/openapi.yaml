@@ -3,13 +3,12 @@ info:
   title: Shelfie API
   version: 1.0.0
   description: |
-    REST API of Shelfie, the system for small informal libraries. Keep it in sync with the implementation.
-    Errors are RFC 9457 Problem Details; a library the caller is not a member of answers 404.
+    REST API for Shelfie, the system for small informal libraries.
+    API errors use RFC 9457 Problem Details. Protected library resources typically return 404
+    for nonmembers and 403 for members without the required role or ownership.
 servers:
-  - url: http://localhost:3000
-    description: Local
-  - url: https://example.invalid
-    description: Production (replace)
+  - url: /
+    description: Same origin as the API documentation
 
 paths:
   /health:
@@ -20,29 +19,619 @@ paths:
       security: []
       responses:
         "200":
-          description: Service is healthy
+          description: The process is responding
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthOk" }
+
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Check database readiness
+      tags: [Health]
+      security: []
+      responses:
+        "200":
+          description: PostgreSQL is reachable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthOk" }
+        "503":
+          description: PostgreSQL is unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: unavailable }
+
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [Account]
+      summary: "Sign in for the web app"
+      description: "Verifies credentials and sets the sealed session cookie."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "200":
+          description: "Successful response"
+          headers:
+            Set-Cookie:
+              { schema: { type: string }, description: "Session cookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [Account]
+      summary: "Clear the web session"
+      description: "Clears the session cookie. The call also succeeds when the cookie is absent."
+      security: []
+      responses:
+        "204":
+          description: "Completed"
+          headers:
+            Set-Cookie:
+              { schema: { type: string }, description: "Session cookie" }
+
+  /api/auth/register:
+    post:
+      operationId: register
+      tags: [Account]
+      summary: "Create an account"
+      description: "Registers a user and sets the web session cookie."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterInput" }
+      responses:
+        "201":
+          description: "Resource created"
+          headers:
+            Set-Cookie:
+              { schema: { type: string }, description: "Session cookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/auth/token:
+    post:
+      operationId: issueAccessToken
+      tags: [Account]
+      summary: "Sign in for a bearer token"
+      description: "Returns a signed JWT and its configured lifetime."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessToken" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/libraries/{libraryId}:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    get:
+      operationId: getLibrary
+      tags: [Libraries]
+      summary: "Get a library and the caller's membership"
+      description: "Members see their own activity. Curators and admins also see library-wide circulation counts."
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDetail" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateLibrary
+      tags: [Libraries]
+      summary: "Update a library"
+      description: "A library admin can change its name, description, and lending rules."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LibraryUpdate" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Library" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteLibrary
+      tags: [Libraries]
+      summary: "Delete a library"
+      description: "Library admins only."
+      responses:
+        "204":
+          description: "Completed"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/libraries/{libraryId}/genres:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    get:
+      operationId: listLibraryGenres
+      tags: [Catalogue]
+      summary: "List genres in a library"
+      description: "Public genre counts, ordered by count."
+      security: []
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                {
+                  type: array,
+                  items: { $ref: "#/components/schemas/GenreCount" },
+                }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/libraries/{libraryId}/books:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    get:
+      operationId: listLibraryBooks
+      tags: [Catalogue]
+      summary: "Search a library's catalogue"
+      description: "Public results with personalized loan and reservation details for a signed-in caller."
+      security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/pageSize" }
+        - { $ref: "#/components/parameters/bookQuery" }
+        - { $ref: "#/components/parameters/genre" }
+        - { $ref: "#/components/parameters/language" }
+        - { $ref: "#/components/parameters/available" }
+        - { $ref: "#/components/parameters/bookSort" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookSummaryPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createBook
+      tags: [Catalogue]
+      summary: "Add a book and its initial copies"
+      description: "Curators and library admins can add books and optionally assign copy labels."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookCreate" }
+      responses:
+        "201":
+          description: "Resource created"
+          headers:
+            Location:
+              {
+                schema: { type: string },
+                description: "URL of the created resource",
+              }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/books/{bookId}:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+      - { $ref: "#/components/parameters/bookId" }
+    get:
+      operationId: getBook
+      tags: [Catalogue]
+      summary: "Get a book, its copies and waitlist"
+      description: "Public details. The caller's own activity is personalized, and active staff can see borrower and reservation names."
+      security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookDetail" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateBook
+      tags: [Catalogue]
+      summary: "Update a book"
+      description: "Curators and library admins only. Send the metadata fields to update."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookUpdate" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteBook
+      tags: [Catalogue]
+      summary: "Delete a book"
+      description: "Curators and library admins only. An active copy or lending history prevents deletion."
+      responses:
+        "204":
+          description: "Completed"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/books/{bookId}/copies:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+      - { $ref: "#/components/parameters/bookId" }
+    post:
+      operationId: addCopy
+      tags: [Catalogue]
+      summary: "Add a physical copy"
+      description: "Curators and library admins only. The copy may immediately go to the first waiting member. The response describes the newly inserted copy."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CopyCreate" }
+      responses:
+        "201":
+          description: "Resource created"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copy" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/copies/{copyId}:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+      - { $ref: "#/components/parameters/copyId" }
+    patch:
+      operationId: updateCopy
+      tags: [Catalogue]
+      summary: "Edit a physical copy"
+      description: "Curators and library admins only. Active loans and holds limit status changes."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CopyUpdate" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copy" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteCopy
+      tags: [Catalogue]
+      summary: "Delete a physical copy"
+      description: "Curators and library admins only. Active copies and copies with lending history cannot be deleted."
+      responses:
+        "204":
+          description: "Completed"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/loans:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    get:
+      operationId: listLibraryLoans
+      tags: [Loans]
+      summary: "List loans in a library"
+      description: "Defaults to the caller's active loans. Staff can request all loans or filter by a member. userId takes precedence over scope."
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/pageSize" }
+        - { $ref: "#/components/parameters/scope" }
+        - { $ref: "#/components/parameters/memberFilter" }
+        - { $ref: "#/components/parameters/loanFilter" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoanPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: checkOut
+      tags: [Loans]
+      summary: "Check out a copy"
+      description: "Curators and library admins only. Supply the borrower and either the copy ID or its label. An ID takes precedence."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckOutInput" }
+      responses:
+        "201":
+          description: "Resource created"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Loan" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/loans/checkin:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    post:
+      operationId: checkIn
+      tags: [Loans]
+      summary: "Return a copy"
+      description: "Curators and library admins only. Supply the loan ID or the copy label. The first waiting member may receive a hold."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckInInput" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckInResult" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/loans/{loanId}/renew:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+      - { $ref: "#/components/parameters/loanId" }
+    post:
+      operationId: renewLoan
+      tags: [Loans]
+      summary: "Renew a loan"
+      description: "Available to its owner or library staff, subject to the library's renewal rules."
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Loan" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/reservations:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    get:
+      operationId: listLibraryReservations
+      tags: [Loans]
+      summary: "List reservations in a library"
+      description: "Defaults to the caller's open reservations. Staff can request all reservations or filter by a member. userId takes precedence over scope."
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/pageSize" }
+        - { $ref: "#/components/parameters/scope" }
+        - { $ref: "#/components/parameters/memberFilter" }
+        - { $ref: "#/components/parameters/reservationFilter" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReservationPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/libraries/{libraryId}/reservations/{reservationId}:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+      - { $ref: "#/components/parameters/reservationId" }
+    delete:
+      operationId: cancelReservation
+      tags: [Loans]
+      summary: "Cancel a reservation"
+      description: "The owner or library staff can cancel an open reservation. Any released hold passes to the next waiting member."
+      responses:
+        "204":
+          description: "Completed"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/members:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+    get:
+      operationId: listMembers
+      tags: [Membership]
+      summary: "List members and their loan counts"
+      description: "Curators and library admins only."
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                { type: array, items: { $ref: "#/components/schemas/Member" } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: addMember
+      tags: [Membership]
+      summary: "Add a user to a library"
+      description: "Library admins only. The email must belong to an existing account."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddMemberInput" }
+      responses:
+        "201":
+          description: "Resource created"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberId" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/members/{userId}:
+    parameters:
+      - { $ref: "#/components/parameters/libraryId" }
+      - { $ref: "#/components/parameters/userId" }
+    patch:
+      operationId: updateMember
+      tags: [Membership]
+      summary: "Change a member's role or access"
+      description: "Role changes require a library admin. Curators can block or unblock ordinary members. The last active admin is protected."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMemberInput" }
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MembershipRecord" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: removeMember
+      tags: [Membership]
+      summary: "Remove a member or leave a library"
+      description: "An active member may leave the library or an admin may remove another member. The last active admin and memberships with open loans are protected."
+      responses:
+        "204":
+          description: "Completed"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/catalog-libraries:
+    get:
+      operationId: listCatalogLibraries
+      tags: [Catalogue]
+      summary: Library choices for the catalogue filter
+      description: Every library, including libraries without books.
+      security: []
+      responses:
+        "200":
+          description: Libraries in name order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: integer }
+                    name: { type: string }
 
   /api/books:
     get:
       operationId: searchMyCatalog
       tags: [Catalogue]
-      summary: Search the catalogues of all my libraries
+      summary: Search the catalogues of every library
       description: |
-        Story 1 across libraries. Searches every library the caller is a member of
-        (blocked members keep read access). Each book carries its `libraryId`, `libraryName` and
-        "available X of Y". A `library` the caller is not a member of answers 404.
-        Without a login the catalogue is public: it searches every library, `library` may be any
-        existing library, and `myLoanDueAt` / `myReservation` are always null. Borrowing and
-        reserving still need a login and a membership.
+        Story 1 across libraries. The catalogue is open: everyone, signed in or not, searches
+        every library, and `library` may be any existing library (404 for a missing one). Each book
+        carries its `libraryId`, `libraryName` and "available X of Y". For a signed-in caller
+        `myLoanDueAt` / `myReservation` show their own loan and reservation; without a login they
+        are always null. Borrowing and reserving still need a login and a membership in the
+        book's library (see `POST /api/libraries/{libraryId}/membership-requests`).
       security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/pageSize"
-        - { name: q, in: query, description: "Title, author, ISBN or genre (typo tolerant)", schema: { type: string, maxLength: 200 } }
-        - { name: genre, in: query, schema: { type: string, maxLength: 60 } }
-        - { name: language, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
-        - { name: available, in: query, description: Only books with a copy on the shelf, schema: { type: string, enum: ["true", "false"] } }
-        - { name: sort, in: query, schema: { type: string, enum: [title, newest, relevance] } }
+        - $ref: "#/components/parameters/bookQuery"
+        - $ref: "#/components/parameters/genre"
+        - $ref: "#/components/parameters/language"
+        - $ref: "#/components/parameters/available"
+        - $ref: "#/components/parameters/bookSort"
         - $ref: "#/components/parameters/library"
       responses:
         "200":
@@ -58,9 +647,9 @@ paths:
     get:
       operationId: listMyGenres
       tags: [Catalogue]
-      summary: Genres with book counts over my libraries
-      description: Without a login, over every library (the public catalogue).
-      security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Genres with book counts over every library
+      description: Over every library, or the one given in `library`; the same for everyone.
+      security: []
       parameters:
         - $ref: "#/components/parameters/library"
       responses:
@@ -71,8 +660,58 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/GenreCount" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/libraries/{libraryId}/books/{bookId}/reservations:
+    post:
+      operationId: reserveBook
+      tags: [Loans]
+      summary: Reserve a book for pickup
+      description: |
+        Active members can reserve a book they do not already have on loan or on hold.
+        A free copy goes to the oldest waiting member. If the caller receives a copy
+        immediately, the reservation is ready and includes the pickup deadline.
+        Otherwise the caller joins the end of the waitlist.
+      parameters:
+        - $ref: "#/components/parameters/libraryId"
+        - $ref: "#/components/parameters/bookId"
+      responses:
+        "201":
+          description: A reservation ready for pickup or on the waitlist
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    id,
+                    libraryId,
+                    bookId,
+                    userId,
+                    status,
+                    copyId,
+                    createdAt,
+                    readyAt,
+                    readyUntil,
+                    closedAt,
+                  ]
+                properties:
+                  id: { type: integer }
+                  libraryId: { type: integer }
+                  bookId: { type: integer }
+                  userId: { type: integer }
+                  status: { type: string, enum: [waiting, ready] }
+                  copyId: { type: [integer, "null"] }
+                  createdAt: { type: string, format: date-time }
+                  readyAt: { type: [string, "null"], format: date-time }
+                  readyUntil: { type: [string, "null"], format: date-time }
+                  closedAt: { type: "null" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /api/me/loans:
     get:
@@ -83,7 +722,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/pageSize"
-        - { name: filter, in: query, schema: { type: string, enum: [active, overdue, returned, all], default: active } }
+        - $ref: "#/components/parameters/loanFilter"
         - $ref: "#/components/parameters/library"
       responses:
         "200":
@@ -104,7 +743,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/pageSize"
-        - { name: filter, in: query, schema: { type: string, enum: [open, closed, all], default: open } }
+        - $ref: "#/components/parameters/reservationFilter"
         - $ref: "#/components/parameters/library"
       responses:
         "200":
@@ -115,6 +754,303 @@ paths:
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/libraries/{libraryId}/membership-requests:
+    parameters:
+      - $ref: "#/components/parameters/libraryId"
+    post:
+      operationId: requestMembership
+      tags: [Membership]
+      summary: Ask to join a library
+      description: |
+        Any signed-in user who is not a member asks to join. The library's curators and admins
+        approve or decline the request. 409 if the caller is already a member or already asked.
+      responses:
+        "201":
+          description: The request is waiting for a decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [libraryId, userId, requestedAt]
+                properties:
+                  libraryId: { type: integer }
+                  userId: { type: integer }
+                  requestedAt: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    get:
+      operationId: listMembershipRequests
+      tags: [Membership]
+      summary: Requests to join, oldest first
+      description: Curators and admins (`reviewMembershipRequests`).
+      responses:
+        "200":
+          description: Waiting requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MembershipRequest" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/libraries/{libraryId}/membership-requests/{userId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/libraryId"
+      - $ref: "#/components/parameters/userId"
+    post:
+      operationId: approveMembershipRequest
+      tags: [Membership]
+      summary: Accept a request to join
+      description: Curators and admins. The user becomes a member with the role `member`.
+      responses:
+        "201":
+          description: The user is now a member
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberId" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/libraries/{libraryId}/membership-requests/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/libraryId"
+      - $ref: "#/components/parameters/userId"
+    delete:
+      operationId: deleteMembershipRequest
+      tags: [Membership]
+      summary: Decline or withdraw a request to join
+      description: Curators and admins decline anyone's request; a user may withdraw their own.
+      responses:
+        "204": { description: The request is gone }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/me:
+    get:
+      operationId: getMe
+      tags: [Account]
+      summary: The caller and their libraries
+      description: |
+        `user.siteAdmin` is read from the database on every call. `pendingLibraryRequests` counts
+        library proposals waiting for review (site admins only, otherwise 0).
+      responses:
+        "200":
+          description: The caller
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, libraries, pendingLibraryRequests]
+                properties:
+                  user: { $ref: "#/components/schemas/Caller" }
+                  libraries:
+                    type: array
+                    items: { $ref: "#/components/schemas/LibrarySummary" }
+                  pendingLibraryRequests: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/library-directory:
+    get:
+      operationId: listLibraryDirectory
+      tags: [Libraries]
+      summary: Every library
+      description: |
+        All libraries with their size, in name order; open to everyone. For a signed-in caller each
+        entry also says whether they are a member and whether their request to join is waiting.
+      security: [{}, { cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: Libraries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LibraryDirectoryEntry" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/libraries:
+    get:
+      operationId: listMyLibraries
+      tags: [Libraries]
+      summary: "List my libraries"
+      description: "Returns the caller's library memberships and counts."
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                {
+                  type: array,
+                  items: { $ref: "#/components/schemas/LibrarySummary" },
+                }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      operationId: createLibrary
+      tags: [Libraries]
+      summary: Create a library directly (site admins)
+      description: |
+        Site admins only (`createLibrary`); the caller becomes its admin. Everyone else proposes a
+        library with POST /api/library-requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LibraryCreate" }
+      responses:
+        "201":
+          description: The library was created
+          headers:
+            Location:
+              {
+                description: URL of the created library,
+                schema: { type: string },
+              }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Library" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/library-requests:
+    get:
+      operationId: listLibraryRequests
+      tags: [Libraries]
+      summary: Proposals for new libraries
+      description: |
+        Site admins see every proposal (pending first); everyone else only their own. `?mine=true`
+        limits a site admin to their own as well.
+      parameters:
+        - {
+            name: status,
+            in: query,
+            schema: { $ref: "#/components/schemas/LibraryRequestStatus" },
+          }
+        - {
+            name: mine,
+            in: query,
+            schema: { type: string, enum: ["true", "false"] },
+          }
+      responses:
+        "200":
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LibraryRequest" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      operationId: submitLibraryRequest
+      tags: [Libraries]
+      summary: Propose a new library
+      description: |
+        Any signed-in user (`requestLibrary`). The library does not exist until a site admin approves
+        it. One open proposal per person: 409 while another one is waiting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/LibraryInput" }
+                - type: object
+                  required: [reason]
+                  properties:
+                    reason:
+                      {
+                        type: string,
+                        minLength: 1,
+                        maxLength: 1000,
+                        description: "Who the library is for and where the books are",
+                      }
+      responses:
+        "201":
+          description: The proposal is waiting for review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryRequest" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/library-requests/{requestId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/requestId"
+    post:
+      operationId: approveLibraryRequest
+      tags: [Libraries]
+      summary: Approve a proposal (site admins)
+      description: Creates the library with the proposed name and rules; the requester becomes its admin. 409 if already decided.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecisionNote" }
+      responses:
+        "200":
+          description: The library was created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [libraryId, name]
+                properties:
+                  libraryId: { type: integer }
+                  name: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/library-requests/{requestId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/requestId"
+    post:
+      operationId: rejectLibraryRequest
+      tags: [Libraries]
+      summary: Reject a proposal (site admins)
+      description: The proposal is kept with the optional note, which the requester sees. 409 if already decided.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecisionNote" }
+      responses:
+        "204": { description: The proposal is rejected }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/library-requests/{requestId}:
+    parameters:
+      - $ref: "#/components/parameters/requestId"
+    delete:
+      operationId: withdrawLibraryRequest
+      tags: [Libraries]
+      summary: Withdraw one's own waiting proposal
+      description: Someone else's proposal answers 404; a decided one 409.
+      responses:
+        "204": { description: The proposal is gone }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
 components:
   securitySchemes:
@@ -130,14 +1066,642 @@ components:
       description: Sealed session cookie set by POST /api/auth/login (web)
 
   parameters:
-    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
-    pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-    library: { name: library, in: query, description: "Only this library (must be one of the caller's; any library without a login)", schema: { type: integer, minimum: 1 } }
+    page:
+      {
+        name: page,
+        in: query,
+        schema: { type: integer, minimum: 1, default: 1 },
+      }
+    pageSize:
+      {
+        name: pageSize,
+        in: query,
+        schema: { type: integer, minimum: 1, maximum: 100, default: 24 },
+      }
+    library:
+      {
+        name: library,
+        in: query,
+        description: "Only this library (catalogue: any existing library; my loans and reservations: one of the caller's)",
+        schema: { type: integer, minimum: 1 },
+      }
+    libraryId:
+      {
+        name: libraryId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    userId:
+      {
+        name: userId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    requestId:
+      {
+        name: requestId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    bookId:
+      {
+        name: bookId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    copyId:
+      {
+        name: copyId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    loanId:
+      {
+        name: loanId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    reservationId:
+      {
+        name: reservationId,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    bookQuery:
+      {
+        name: q,
+        in: query,
+        description: "Title, author, ISBN or genre",
+        schema: { type: string, maxLength: 200 },
+      }
+    genre: { name: genre, in: query, schema: { type: string, maxLength: 60 } }
+    language:
+      {
+        name: language,
+        in: query,
+        schema: { type: string, minLength: 2, maxLength: 2 },
+      }
+    available:
+      {
+        name: available,
+        in: query,
+        description: Only books with a copy on the shelf,
+        schema: { type: string, enum: ["true", "false"] },
+      }
+    bookSort:
+      {
+        name: sort,
+        in: query,
+        schema: { type: string, enum: [title, newest, relevance] },
+      }
+    scope:
+      {
+        name: scope,
+        in: query,
+        schema: { type: string, enum: [mine, all], default: mine },
+      }
+    memberFilter:
+      { name: userId, in: query, schema: { type: integer, minimum: 1 } }
+    loanFilter:
+      {
+        name: filter,
+        in: query,
+        schema:
+          {
+            type: string,
+            enum: [active, overdue, returned, all],
+            default: active,
+          },
+      }
+    reservationFilter:
+      {
+        name: filter,
+        in: query,
+        schema: { type: string, enum: [open, closed, all], default: open },
+      }
 
   schemas:
+    HealthOk:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+
+    User:
+      type: object
+      required: [id, email, name]
+      properties:
+        id: { type: integer, minimum: 1 }
+        email: { type: string, format: email }
+        name: { type: string }
+
+    Caller:
+      allOf:
+        - { $ref: "#/components/schemas/User" }
+        - type: object
+          required: [siteAdmin]
+          properties:
+            siteAdmin: { type: boolean }
+
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1, format: password }
+
+    RegisterInput:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        email: { type: string, format: email }
+        password:
+          { type: string, minLength: 8, maxLength: 200, format: password }
+
+    AccessToken:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: string, example: "1h" }
+        user: { $ref: "#/components/schemas/User" }
+
+    LibraryRole:
+      type: string
+      enum: [member, curator, admin]
+
+    MembershipStatus:
+      type: string
+      enum: [active, blocked]
+
+    CopyStatus:
+      type: string
+      enum: [available, on_loan, on_hold, lost, withdrawn]
+
+    LibraryUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        loanDays: { type: integer, minimum: 1, maximum: 365 }
+        maxLoans: { type: integer, minimum: 1, maximum: 50 }
+        maxRenewals: { type: integer, minimum: 0, maximum: 20 }
+        holdDays: { type: integer, minimum: 1, maximum: 60 }
+
+    LibraryCreate:
+      allOf:
+        - { $ref: "#/components/schemas/LibraryInput" }
+        - type: object
+          properties:
+            slug:
+              {
+                type: string,
+                maxLength: 60,
+                pattern: "^[a-z0-9]+(-[a-z0-9]+)*$",
+              }
+
+    Library:
+      type: object
+      required:
+        [
+          id,
+          name,
+          slug,
+          description,
+          loanDays,
+          maxLoans,
+          maxRenewals,
+          holdDays,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: [string, "null"] }
+        loanDays: { type: integer }
+        maxLoans: { type: integer }
+        maxRenewals: { type: integer }
+        holdDays: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    MyMembership:
+      type: object
+      required: [role, status, blockedReason, joinedAt]
+      properties:
+        role: { $ref: "#/components/schemas/LibraryRole" }
+        status: { $ref: "#/components/schemas/MembershipStatus" }
+        blockedReason: { type: [string, "null"] }
+        joinedAt: { type: string, format: date-time }
+
+    LibrarySummary:
+      type: object
+      required:
+        [
+          id,
+          name,
+          slug,
+          description,
+          loanDays,
+          maxLoans,
+          maxRenewals,
+          holdDays,
+          myMembership,
+          bookCount,
+          memberCount,
+          myActiveLoans,
+          myOverdueLoans,
+          myReadyReservations,
+          pendingRequests,
+        ]
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: [string, "null"] }
+        loanDays: { type: integer }
+        maxLoans: { type: integer }
+        maxRenewals: { type: integer }
+        holdDays: { type: integer }
+        myMembership: { $ref: "#/components/schemas/MyMembership" }
+        bookCount: { type: integer }
+        memberCount: { type: integer }
+        myActiveLoans: { type: integer }
+        myOverdueLoans: { type: integer }
+        myReadyReservations: { type: integer }
+        pendingRequests: { type: integer }
+
+    LibraryDetail:
+      allOf:
+        - { $ref: "#/components/schemas/LibrarySummary" }
+        - type: object
+          required:
+            [
+              copyCount,
+              availableCopies,
+              activeLoans,
+              overdueLoans,
+              waitingReservations,
+            ]
+          properties:
+            copyCount: { type: integer }
+            availableCopies: { type: integer }
+            activeLoans: { type: [integer, "null"] }
+            overdueLoans: { type: [integer, "null"] }
+            waitingReservations: { type: [integer, "null"] }
+
+    BookUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        authors: { type: string, minLength: 1, maxLength: 300 }
+        isbn:
+          {
+            type: [string, "null"],
+            description: "ISBN-10 or ISBN-13. Whitespace and hyphens are removed before validation.",
+          }
+        genre: { type: [string, "null"], maxLength: 60 }
+        language: { type: [string, "null"], pattern: "^([A-Za-z]{2})?$" }
+        publishedYear: { type: [integer, "null"], minimum: 0, maximum: 3000 }
+        description: { type: [string, "null"], maxLength: 4000 }
+        coverUrl:
+          {
+            type: [string, "null"],
+            description: "Valid URL or an empty string to clear the cover.",
+          }
+
+    BookCreate:
+      type: object
+      required: [title, authors]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        authors: { type: string, minLength: 1, maxLength: 300 }
+        isbn:
+          {
+            type: [string, "null"],
+            description: "ISBN-10 or ISBN-13. Whitespace and hyphens are removed before validation.",
+          }
+        genre: { type: [string, "null"], maxLength: 60 }
+        language: { type: [string, "null"], pattern: "^([A-Za-z]{2})?$" }
+        publishedYear: { type: [integer, "null"], minimum: 0, maximum: 3000 }
+        description: { type: [string, "null"], maxLength: 4000 }
+        coverUrl:
+          {
+            type: [string, "null"],
+            description: "Valid URL or an empty string to clear the cover.",
+          }
+        copyLabels:
+          {
+            type: array,
+            maxItems: 50,
+            items: { type: string, minLength: 1, maxLength: 40 },
+            default: [],
+          }
+
+    Book:
+      type: object
+      required:
+        [
+          id,
+          libraryId,
+          isbn,
+          title,
+          authors,
+          genre,
+          language,
+          publishedYear,
+          description,
+          coverUrl,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: integer, minimum: 1 }
+        libraryId: { type: integer, minimum: 1 }
+        isbn: { type: [string, "null"] }
+        title: { type: string }
+        authors: { type: string }
+        genre: { type: [string, "null"] }
+        language: { type: [string, "null"] }
+        publishedYear: { type: [integer, "null"] }
+        description: { type: [string, "null"] }
+        coverUrl: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    BookDetail:
+      allOf:
+        - { $ref: "#/components/schemas/BookSummary" }
+        - type: object
+          required:
+            [
+              description,
+              createdAt,
+              copies,
+              queue,
+              reserveBlockedReason,
+              membership,
+              myLoan,
+            ]
+          properties:
+            description: { type: [string, "null"] }
+            createdAt: { type: string, format: date-time }
+            copies:
+              {
+                type: array,
+                items: { $ref: "#/components/schemas/CopyDetail" },
+              }
+            queue:
+              {
+                type: array,
+                items: { $ref: "#/components/schemas/QueueEntry" },
+              }
+            reserveBlockedReason: { type: [string, "null"] }
+            membership:
+              {
+                type: [string, "null"],
+                enum: [active, blocked, requested, null],
+              }
+            myLoan:
+              {
+                oneOf:
+                  [
+                    { $ref: "#/components/schemas/BookMyLoan" },
+                    { type: "null" },
+                  ],
+              }
+
+    BookMyLoan:
+      type: object
+      required: [id, copyLabel, dueAt, renewCount, canRenew, renewBlockedReason]
+      properties:
+        id: { type: integer, minimum: 1 }
+        copyLabel: { type: string }
+        dueAt: { type: string, format: date-time }
+        renewCount: { type: integer }
+        canRenew: { type: boolean }
+        renewBlockedReason: { type: [string, "null"] }
+
+    CopyCreate:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 40 }
+        note: { type: [string, "null"], maxLength: 500 }
+
+    CopyUpdate:
+      type: object
+      properties:
+        label: { type: string, minLength: 1, maxLength: 40 }
+        note: { type: [string, "null"], maxLength: 500 }
+        status: { type: string, enum: [available, lost, withdrawn] }
+
+    Copy:
+      type: object
+      required: [id, bookId, libraryId, label, status, note, addedAt, updatedAt]
+      properties:
+        id: { type: integer, minimum: 1 }
+        bookId: { type: integer, minimum: 1 }
+        libraryId: { type: integer, minimum: 1 }
+        label: { type: string }
+        status: { $ref: "#/components/schemas/CopyStatus" }
+        note: { type: [string, "null"] }
+        addedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CopyDetail:
+      type: object
+      required: [id, label, status, note, addedAt, loan, heldFor]
+      properties:
+        id: { type: integer, minimum: 1 }
+        label: { type: string }
+        status: { $ref: "#/components/schemas/CopyStatus" }
+        note: { type: [string, "null"] }
+        addedAt: { type: string, format: date-time }
+        loan:
+          {
+            oneOf:
+              [{ $ref: "#/components/schemas/CopyLoan" }, { type: "null" }],
+          }
+        heldFor:
+          {
+            oneOf:
+              [{ $ref: "#/components/schemas/CopyHold" }, { type: "null" }],
+          }
+
+    CopyLoan:
+      type: object
+      required: [id, userId, userName, dueAt, overdue]
+      properties:
+        id: { type: integer, minimum: 1 }
+        userId: { type: integer, minimum: 1 }
+        userName: { type: string }
+        dueAt: { type: string, format: date-time }
+        overdue: { type: boolean }
+
+    CopyHold:
+      allOf:
+        - { $ref: "#/components/schemas/Hold" }
+        - type: object
+          required: [reservationId]
+          properties:
+            reservationId: { type: integer, minimum: 1 }
+
+    QueueEntry:
+      type: object
+      required:
+        [
+          reservationId,
+          position,
+          status,
+          createdAt,
+          readyUntil,
+          userId,
+          userName,
+          isMe,
+        ]
+      properties:
+        reservationId: { type: integer, minimum: 1 }
+        position: { type: integer }
+        status: { $ref: "#/components/schemas/ReservationStatus" }
+        createdAt: { type: string, format: date-time }
+        readyUntil: { type: [string, "null"], format: date-time }
+        userId: { type: [integer, "null"] }
+        userName: { type: [string, "null"] }
+        isMe: { type: boolean }
+
+    CheckOutInput:
+      type: object
+      required: [userId]
+      anyOf:
+        - required: [copyId]
+        - required: [copyLabel]
+      properties:
+        userId: { type: integer, minimum: 1 }
+        copyId: { type: integer, minimum: 1 }
+        copyLabel: { type: string, minLength: 1, maxLength: 40 }
+
+    CheckInInput:
+      type: object
+      anyOf:
+        - required: [loanId]
+        - required: [copyLabel]
+      properties:
+        loanId: { type: integer, minimum: 1 }
+        copyLabel: { type: string, minLength: 1, maxLength: 40 }
+
+    CheckInResult:
+      type: object
+      required: [loan, heldFor]
+      properties:
+        loan: { $ref: "#/components/schemas/Loan" }
+        heldFor:
+          { oneOf: [{ $ref: "#/components/schemas/Hold" }, { type: "null" }] }
+
+    Hold:
+      type: object
+      required: [userId, userName, readyUntil]
+      properties:
+        userId: { type: integer, minimum: 1 }
+        userName: { type: string }
+        readyUntil: { type: string, format: date-time }
+
+    Member:
+      type: object
+      required:
+        [
+          userId,
+          name,
+          email,
+          role,
+          status,
+          blockedReason,
+          joinedAt,
+          blockedAt,
+          activeLoans,
+          overdueLoans,
+        ]
+      properties:
+        userId: { type: integer, minimum: 1 }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/LibraryRole" }
+        status: { $ref: "#/components/schemas/MembershipStatus" }
+        blockedReason: { type: [string, "null"] }
+        joinedAt: { type: string, format: date-time }
+        blockedAt: { type: [string, "null"], format: date-time }
+        activeLoans: { type: integer }
+        overdueLoans: { type: integer }
+
+    MembershipRecord:
+      type: object
+      required:
+        [userId, libraryId, role, status, blockedReason, joinedAt, blockedAt]
+      properties:
+        userId: { type: integer, minimum: 1 }
+        libraryId: { type: integer, minimum: 1 }
+        role: { $ref: "#/components/schemas/LibraryRole" }
+        status: { $ref: "#/components/schemas/MembershipStatus" }
+        blockedReason: { type: [string, "null"] }
+        joinedAt: { type: string, format: date-time }
+        blockedAt: { type: [string, "null"], format: date-time }
+
+    MemberId:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: integer, minimum: 1 }
+
+    AddMemberInput:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/LibraryRole", default: member }
+
+    UpdateMemberInput:
+      type: object
+      anyOf:
+        - required: [role]
+        - required: [status]
+      properties:
+        role: { $ref: "#/components/schemas/LibraryRole" }
+        status: { $ref: "#/components/schemas/MembershipStatus" }
+        blockedReason: { type: [string, "null"], maxLength: 300 }
+
     BookSummary:
       type: object
-      required: [id, title, authors, libraryId, libraryName, totalCopies, availableCopies, queueLength]
+      required:
+        [
+          id,
+          title,
+          authors,
+          isbn,
+          genre,
+          language,
+          publishedYear,
+          coverUrl,
+          libraryId,
+          libraryName,
+          totalCopies,
+          availableCopies,
+          queueLength,
+          myLoanDueAt,
+          myReservation,
+        ]
       properties:
         id: { type: integer }
         libraryId: { type: integer, description: Library the book belongs to }
@@ -149,7 +1713,11 @@ components:
         language: { type: [string, "null"] }
         publishedYear: { type: [integer, "null"] }
         coverUrl: { type: [string, "null"] }
-        totalCopies: { type: integer, description: Copies that can be lent (not lost or withdrawn) }
+        totalCopies:
+          {
+            type: integer,
+            description: Copies that can be lent (not lost or withdrawn),
+          }
         availableCopies: { type: integer }
         queueLength: { type: integer, description: Members waiting }
         myLoanDueAt: { type: [string, "null"], format: date-time }
@@ -157,11 +1725,113 @@ components:
           oneOf:
             - type: "null"
             - type: object
-              required: [status]
+              required: [status, position, readyUntil]
               properties:
                 status: { $ref: "#/components/schemas/ReservationStatus" }
                 position: { type: [integer, "null"] }
                 readyUntil: { type: [string, "null"], format: date-time }
+    LibraryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        loanDays: { type: integer, minimum: 1, maximum: 365, default: 21 }
+        maxLoans: { type: integer, minimum: 1, maximum: 50, default: 3 }
+        maxRenewals: { type: integer, minimum: 0, maximum: 20, default: 2 }
+        holdDays: { type: integer, minimum: 1, maximum: 60, default: 3 }
+    LibraryDirectoryEntry:
+      type: object
+      required:
+        [
+          id,
+          name,
+          slug,
+          description,
+          bookCount,
+          memberCount,
+          myMembership,
+          requested,
+        ]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: [string, "null"] }
+        bookCount: { type: integer }
+        memberCount: { type: integer }
+        myMembership:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [role, status]
+              properties:
+                role: { type: string, enum: [member, curator, admin] }
+                status: { type: string, enum: [active, blocked] }
+        requested:
+          {
+            type: boolean,
+            description: "The caller asked to join and is waiting",
+          }
+    LibraryRequestStatus:
+      type: string
+      enum: [pending, approved, rejected]
+    LibraryRequest:
+      type: object
+      required:
+        [
+          id,
+          name,
+          description,
+          reason,
+          loanDays,
+          maxLoans,
+          maxRenewals,
+          holdDays,
+          status,
+          decisionNote,
+          requestedBy,
+          createdAt,
+          reviewedAt,
+          libraryId,
+        ]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        reason: { type: string }
+        loanDays: { type: integer }
+        maxLoans: { type: integer }
+        maxRenewals: { type: integer }
+        holdDays: { type: integer }
+        status: { $ref: "#/components/schemas/LibraryRequestStatus" }
+        decisionNote: { type: [string, "null"] }
+        requestedBy:
+          type: object
+          required: [id, name, email]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            email: { type: string, format: email }
+        createdAt: { type: string, format: date-time }
+        reviewedAt: { type: [string, "null"], format: date-time }
+        libraryId:
+          {
+            type: [integer, "null"],
+            description: "The library created on approval",
+          }
+    DecisionNote:
+      type: object
+      properties:
+        note: { type: [string, "null"], maxLength: 500 }
+    MembershipRequest:
+      type: object
+      required: [userId, name, email, requestedAt]
+      properties:
+        userId: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        requestedAt: { type: string, format: date-time }
     GenreCount:
       type: object
       required: [genre, count]
@@ -170,7 +1840,7 @@ components:
         count: { type: integer }
     BookRef:
       type: object
-      required: [id, title, authors]
+      required: [id, title, authors, genre]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -178,7 +1848,23 @@ components:
         genre: { type: [string, "null"] }
     Loan:
       type: object
-      required: [id, libraryId, copyId, copyLabel, book, user, checkedOutAt, dueAt, renewCount, overdue, daysOverdue, canRenew]
+      required:
+        [
+          id,
+          libraryId,
+          copyId,
+          copyLabel,
+          book,
+          user,
+          checkedOutAt,
+          dueAt,
+          returnedAt,
+          renewCount,
+          overdue,
+          daysOverdue,
+          canRenew,
+          renewBlockedReason,
+        ]
       properties:
         id: { type: integer }
         libraryId: { type: integer }
@@ -199,13 +1885,30 @@ components:
         overdue: { type: boolean }
         daysOverdue: { type: integer }
         canRenew: { type: boolean }
-        renewBlockedReason: { type: [string, "null"], description: Why renewing is refused right now }
+        renewBlockedReason:
+          {
+            type: [string, "null"],
+            description: Why renewing is refused right now,
+          }
     ReservationStatus:
       type: string
       enum: [waiting, ready, fulfilled, cancelled, expired]
     Reservation:
       type: object
-      required: [id, libraryId, book, user, status, createdAt]
+      required:
+        [
+          id,
+          libraryId,
+          book,
+          user,
+          status,
+          position,
+          createdAt,
+          readyAt,
+          readyUntil,
+          closedAt,
+          copyLabel,
+        ]
       properties:
         id: { type: integer }
         libraryId: { type: integer }
@@ -217,7 +1920,11 @@ components:
             id: { type: integer }
             name: { type: string }
         status: { $ref: "#/components/schemas/ReservationStatus" }
-        position: { type: [integer, "null"], description: Place among waiting members (waiting only) }
+        position:
+          {
+            type: [integer, "null"],
+            description: Place among waiting members (waiting only),
+          }
         createdAt: { type: string, format: date-time }
         readyAt: { type: [string, "null"], format: date-time }
         readyUntil: { type: [string, "null"], format: date-time }
@@ -236,7 +1943,11 @@ components:
         - type: object
           required: [items]
           properties:
-            items: { type: array, items: { $ref: "#/components/schemas/BookSummary" } }
+            items:
+              {
+                type: array,
+                items: { $ref: "#/components/schemas/BookSummary" },
+              }
     LoanPage:
       allOf:
         - $ref: "#/components/schemas/PageMeta"
@@ -250,15 +1961,21 @@ components:
         - type: object
           required: [items]
           properties:
-            items: { type: array, items: { $ref: "#/components/schemas/Reservation" } }
+            items:
+              {
+                type: array,
+                items: { $ref: "#/components/schemas/Reservation" },
+              }
     ProblemDetails:
       type: object
       description: RFC 9457 Problem Details
+      required: [type, title, status, instance]
       properties:
         type: { type: string }
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
+        instance: { type: string }
         errors:
           type: object
           additionalProperties:
@@ -278,6 +1995,11 @@ components:
           schema: { $ref: "#/components/schemas/ProblemDetails" }
     Forbidden:
       description: Authenticated but not allowed
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    Conflict:
+      description: Conflicts with the current state
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ProblemDetails" }

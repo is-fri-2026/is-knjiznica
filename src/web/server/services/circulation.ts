@@ -4,24 +4,13 @@ import type { LibraryRow, LoanRow } from '../db/schema'
 import { badRequest, conflict, notFound } from '../utils/problem'
 import { type AnyDb, addDays } from './common'
 
-/**
- * Loans, returns, renewals and the reservation queue (docs/data-model.md, rules 1–6).
- * Every function checks the rules first and throws a 409 with a Slovenian reason;
- * the database triggers are only the safety net. Authorization (role and ownership)
- * is done by the route handler before calling in here.
- */
-
-async function getLibrary(db: AnyDb, libraryId: number): Promise<LibraryRow> {
-  const [library] = await db.select().from(libraries).where(eq(libraries.id, libraryId)).limit(1)
+/** Serializes circulation writes in a library before they lock copies or reservations. */
+export async function lockCirculationLibrary(tx: AnyDb, libraryId: number): Promise<LibraryRow> {
+  const [library] = await tx.select().from(libraries).where(eq(libraries.id, libraryId)).for('no key update').limit(1)
   if (!library) throw notFound('Te knjižnice ni.')
   return library
 }
 
-/**
- * A copy that has just become free (returned, hold expired or cancelled, newly added,
- * found again): hold it for the first member waiting for its book (rule 5), or put
- * it back on the shelf. Returns who it is now held for.
- */
 export async function releaseCopy(tx: AnyDb, library: LibraryRow, copyId: number, now = new Date()) {
   const [copy] = await tx.select().from(copies).where(eq(copies.id, copyId)).for('update').limit(1)
   if (!copy) return null
@@ -63,7 +52,7 @@ export async function expireHolds(db: AnyDb, libraryId: number, now = new Date()
   if (due.length === 0) return 0
 
   await db.transaction(async (tx) => {
-    const library = await getLibrary(tx, libraryId)
+    const library = await lockCirculationLibrary(tx, libraryId)
     const expired = await tx.update(reservations)
       .set({ status: 'expired', closedAt: now })
       .where(and(inArray(reservations.id, due.map(r => r.id)), eq(reservations.status, 'ready')))
@@ -73,7 +62,6 @@ export async function expireHolds(db: AnyDb, libraryId: number, now = new Date()
   return due.length
 }
 
-/** Why a member cannot borrow right now (rule 1), or null. */
 export async function borrowBlockedReason(db: AnyDb, library: LibraryRow, userId: number, now = new Date()) {
   const [membership] = await db.select().from(memberships)
     .where(and(eq(memberships.userId, userId), eq(memberships.libraryId, library.id))).limit(1)
@@ -87,7 +75,6 @@ export async function borrowBlockedReason(db: AnyDb, library: LibraryRow, userId
   return null
 }
 
-/** Why a loan cannot be renewed (rule 3), or null. */
 export function renewBlockedReason(
   loan: Pick<LoanRow, 'dueAt' | 'renewCount' | 'returnedAt'>,
   library: Pick<LibraryRow, 'maxRenewals'>,
@@ -110,11 +97,10 @@ export interface CheckOutInput {
   userId: number
 }
 
-/** Rule 1 + 2 + 5: a curator lends a copy to a member. */
 export async function checkOut(db: AnyDb, curatorId: number, libraryId: number, input: CheckOutInput, now = new Date()) {
   await expireHolds(db, libraryId, now)
   return db.transaction(async (tx) => {
-    const library = await getLibrary(tx, libraryId)
+    const library = await lockCirculationLibrary(tx, libraryId)
 
     const copyWhere = input.copyId !== undefined
       ? eq(copies.id, input.copyId)
@@ -162,10 +148,9 @@ export async function checkOut(db: AnyDb, curatorId: number, libraryId: number, 
   })
 }
 
-/** Rule 5: a curator takes a copy back; it goes to the queue or the shelf. */
 export async function checkIn(db: AnyDb, curatorId: number, libraryId: number, loanId: number, now = new Date()) {
   return db.transaction(async (tx) => {
-    const library = await getLibrary(tx, libraryId)
+    const library = await lockCirculationLibrary(tx, libraryId)
     const [loan] = await tx.select().from(loans)
       .where(and(eq(loans.id, loanId), eq(loans.libraryId, libraryId))).for('update').limit(1)
     if (!loan) throw notFound('Te izposoje ni.')
@@ -179,7 +164,6 @@ export async function checkIn(db: AnyDb, curatorId: number, libraryId: number, l
   })
 }
 
-/** Finds an active loan by its copy label (for the check-in desk). */
 export async function findActiveLoanByLabel(db: AnyDb, libraryId: number, label: string) {
   const [row] = await db.select({ id: loans.id }).from(loans)
     .innerJoin(copies, eq(copies.id, loans.copyId))
@@ -195,10 +179,9 @@ export async function getLoan(db: AnyDb, libraryId: number, loanId: number) {
   return loan
 }
 
-/** Rule 2 + 3: move the due date by `loanDays`. */
 export async function renew(db: AnyDb, libraryId: number, loanId: number, now = new Date()) {
   return db.transaction(async (tx) => {
-    const library = await getLibrary(tx, libraryId)
+    const library = await lockCirculationLibrary(tx, libraryId)
     const [loan] = await tx.select({ loan: loans, bookId: copies.bookId }).from(loans)
       .innerJoin(copies, eq(copies.id, loans.copyId))
       .where(and(eq(loans.id, loanId), eq(loans.libraryId, libraryId))).for('update', { of: loans }).limit(1)
@@ -217,32 +200,41 @@ export async function renew(db: AnyDb, libraryId: number, loanId: number, now = 
   })
 }
 
-/** Why the member cannot join the book's queue (rule 4), or null. */
 export async function reserveBlockedReason(db: AnyDb, libraryId: number, bookId: number, userId: number, memberActive: boolean) {
   if (!memberActive) return 'Blokirani člani ne morejo rezervirati.'
-  const lendable = await db.$count(copies, and(eq(copies.bookId, bookId), inArray(copies.status, ['available', 'on_loan', 'on_hold'])))
+  const lendable = await db.$count(copies, and(eq(copies.libraryId, libraryId), eq(copies.bookId, bookId), inArray(copies.status, ['available', 'on_loan', 'on_hold'])))
   if (lendable === 0) return 'Knjiga trenutno nima izvoda za izposojo.'
-  const available = await db.$count(copies, and(eq(copies.bookId, bookId), eq(copies.status, 'available')))
-  if (available > 0) return 'Izvod je na polici; vzemi ga in ga daj skrbniku v izposojo.'
   const [hasLoan] = await db.select({ id: loans.id }).from(loans).innerJoin(copies, eq(copies.id, loans.copyId))
     .where(and(eq(copies.bookId, bookId), eq(loans.userId, userId), isNull(loans.returnedAt))).limit(1)
   if (hasLoan) return 'To knjigo imaš že izposojeno.'
   const open = await db.$count(reservations, and(eq(reservations.bookId, bookId), eq(reservations.userId, userId), inArray(reservations.status, ['waiting', 'ready'])))
-  if (open > 0) return 'Za to knjigo si že v čakalni vrsti.'
+  if (open > 0) return 'To knjigo imaš že rezervirano.'
   return null
 }
 
-/** Rule 4: join the queue for a book with no available copy. */
-export async function reserve(db: AnyDb, userId: number, libraryId: number, bookId: number) {
-  await expireHolds(db, libraryId)
+export async function reserve(db: AnyDb, userId: number, libraryId: number, bookId: number, now = new Date()) {
+  await expireHolds(db, libraryId, now)
   return db.transaction(async (tx) => {
+    const library = await lockCirculationLibrary(tx, libraryId)
     const [book] = await tx.select({ id: books.id }).from(books)
-      .where(and(eq(books.id, bookId), eq(books.libraryId, libraryId))).for('update').limit(1)
+      .where(and(eq(books.id, bookId), eq(books.libraryId, libraryId))).limit(1)
     if (!book) throw notFound('Te knjige ni v katalogu.')
-    const reason = await reserveBlockedReason(tx, libraryId, bookId, userId, true)
+    const [membership] = await tx.select({ status: memberships.status }).from(memberships)
+      .where(and(eq(memberships.libraryId, libraryId), eq(memberships.userId, userId))).limit(1)
+    if (!membership) throw conflict('Za rezervacijo moraš biti član te knjižnice.', 'urn:shelfie:problem:reserve-blocked')
+    const reason = await reserveBlockedReason(tx, libraryId, bookId, userId, membership.status === 'active')
     if (reason) throw conflict(reason, 'urn:shelfie:problem:reserve-blocked')
-    const [created] = await tx.insert(reservations).values({ libraryId, bookId, userId }).returning()
-    return created!
+    const [row] = await tx.insert(reservations).values({ libraryId, bookId, userId, createdAt: now }).returning()
+    const created = row!
+    const available = await tx.select({ id: copies.id }).from(copies)
+      .where(and(eq(copies.bookId, bookId), eq(copies.status, 'available'))).orderBy(asc(copies.id))
+    for (const copy of available) {
+      const held = await releaseCopy(tx, library, copy.id, now)
+      if (held?.reservationId === created.id) {
+        return { ...created, status: 'ready' as const, copyId: copy.id, readyAt: now, readyUntil: held.readyUntil }
+      }
+    }
+    return created
   })
 }
 
@@ -253,10 +245,9 @@ export async function getReservation(db: AnyDb, libraryId: number, reservationId
   return r
 }
 
-/** Leave the queue; a held copy goes to the next member. */
 export async function cancelReservation(db: AnyDb, libraryId: number, reservationId: number, now = new Date()) {
   return db.transaction(async (tx) => {
-    const library = await getLibrary(tx, libraryId)
+    const library = await lockCirculationLibrary(tx, libraryId)
     const [r] = await tx.select().from(reservations)
       .where(and(eq(reservations.id, reservationId), eq(reservations.libraryId, libraryId))).for('update').limit(1)
     if (!r) throw notFound('Te rezervacije ni.')

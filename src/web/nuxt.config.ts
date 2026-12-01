@@ -1,4 +1,3 @@
-// https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint',
@@ -12,11 +11,12 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
 
   app: {
+    viewTransition: true,
     head: {
       title: 'Shelfie',
       meta: [
         { name: 'description', content: 'Izposoja, rezervacije in roki vračila za knjižnice študentskih domov, društev in klubov.' },
-        { name: 'theme-color', content: '#0f0c1d' },
+        { name: 'theme-color', content: '#0e1226' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     },
@@ -24,10 +24,8 @@ export default defineNuxtConfig({
 
   css: ['~/assets/css/main.css'],
 
-  // The night library has one light: always dark.
   colorMode: { preference: 'dark', fallback: 'dark' },
 
-  // Override with env vars, e.g. NUXT_JWT_SECRET. The database uses DATABASE_URL (see server/utils/db.ts).
   runtimeConfig: {
     jwt: {
       secret: '',
@@ -45,7 +43,6 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
 
   nitro: {
-    // RFC 9457 Problem Details for /api; anything else falls through to Nuxt's error page.
     errorHandler: '~~/server/error',
     // The API contract (docs/api/openapi.yaml) is bundled and served at /openapi.yaml.
     serverAssets: [{ baseName: 'openapi', dir: '../../../docs/api' }],
@@ -55,16 +52,8 @@ export default defineNuxtConfig({
     config: { stylistic: true },
   },
 
-  fonts: {
-    defaults: { subsets: ['latin', 'latin-ext'], weights: [400, 500, 700] },
-    families: [
-      { name: 'Dela Gothic One', provider: 'google', weights: [400] },
-      { name: 'Zen Kaku Gothic New', provider: 'google', weights: [400, 500, 700] },
-      { name: 'JetBrains Mono', provider: 'google', weights: [500] },
-    ],
-  },
+  fonts: { providers: { google: false, googleicons: false, bunny: false, fontshare: false, fontsource: false, adobe: false } },
 
-  // API reference at /docs, rendered from the committed contract.
   scalar: {
     url: '/openapi.yaml',
     metaData: { title: 'Shelfie API' },

@@ -1,7 +1,10 @@
 import { listMyLibraries } from '../services/libraries'
+import { countPendingLibraryRequests, isSiteAdmin } from '../services/library-requests'
 
-/** The caller and the libraries they belong to. */
 export default defineEventHandler(async (event) => {
   const user = await requireAuthUser(event)
-  return { user, libraries: await listMyLibraries(useDb(), user.id) }
+  const db = useDb()
+  const [siteAdmin, libraries] = await Promise.all([isSiteAdmin(db, user.id), listMyLibraries(db, user.id)])
+  const pendingLibraryRequests = siteAdmin ? await countPendingLibraryRequests(db) : 0
+  return { user: { ...user, siteAdmin }, libraries, pendingLibraryRequests }
 })

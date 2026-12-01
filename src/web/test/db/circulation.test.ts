@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { copies, loans, reservations } from '../../server/db/schema'
-import { searchBooks } from '../../server/services/catalog'
+import { createBook, getBookDetail, searchBooks } from '../../server/services/catalog'
 import { cancelReservation, checkIn, checkOut, expireHolds, renew, reserve } from '../../server/services/circulation'
 import type { AnyDb } from '../../server/services/common'
 import { listLoans } from '../../server/services/lending'
@@ -16,7 +16,6 @@ beforeAll(async () => {
   db = t.db as unknown as AnyDb
 }, 60_000)
 
-/** The 409 detail of a rejected service call. */
 async function refusal(promise: Promise<unknown>) {
   try {
     await promise
@@ -80,7 +79,6 @@ describe('check-out rules (story 3)', () => {
   })
 
   it('refuses a member at the loan limit', async () => {
-    // Cene now has D-001, D-010 and D-030: 3 of 3.
     const r = await refusal(checkOut(db, t.users.bojan.id, t.libraries.dom.id, { copyLabel: 'D-040', userId: t.users.cene.id }))
     expect(r.detail).toMatch(/3 od 3/)
   })
@@ -110,9 +108,73 @@ describe('returns and the queue (stories 3 + 5)', () => {
     expect(copy!.status).toBe('on_hold')
   })
 
-  it('refuses a reservation while a copy is on the shelf', async () => {
-    const r = await refusal(reserve(db, t.users.eva.id, t.libraries.dom.id, t.books[2]!.id))
-    expect(r.detail).toMatch(/polici/)
+  it('reserves an available copy for immediate pickup and shows the copy and deadline to the member', async () => {
+    const library = t.libraries.dom
+    const copy = t.copies['D-020']!
+    const bookId = copy.bookId
+    const userId = t.users.ana.id
+    const access = { role: 'member', status: 'active' } as const
+    const now = new Date()
+    expect(await getBookDetail(db, library.id, bookId, userId, access)).toMatchObject({
+      availableCopies: 1,
+      reserveBlockedReason: null,
+    })
+
+    const ready = await reserve(db, userId, library.id, bookId, now)
+    expect(ready).toMatchObject({ status: 'ready', copyId: copy.id, readyAt: now })
+    expect(ready.readyUntil!.getTime() - now.getTime()).toBe(library.holdDays * 86_400_000)
+    const detail = await getBookDetail(db, library.id, bookId, userId, access)
+    expect(detail.availableCopies).toBe(0)
+    expect(detail.queue).toContainEqual(expect.objectContaining({ reservationId: ready.id, isMe: true, status: 'ready' }))
+    expect(detail.copies).toContainEqual(expect.objectContaining({
+      label: copy.label,
+      status: 'on_hold',
+      heldFor: expect.objectContaining({ reservationId: ready.id }),
+    }))
+    expect((await refusal(reserve(db, userId, library.id, bookId))).detail).toMatch(/že rezervirano/)
+
+    const loan = await checkOut(db, t.users.bojan.id, library.id, { copyId: copy.id, userId })
+    expect(loan.copyId).toBe(copy.id)
+    const [fulfilled] = await t.db.select().from(reservations).where(eq(reservations.id, ready.id))
+    expect(fulfilled?.status).toBe('fulfilled')
+  })
+
+  it('assigns the last copy once, then gives it to the waiting member after cancellation', async () => {
+    const libraryId = t.libraries.dom.id
+    const book = await createBook(db, libraryId, { title: 'Samoten izvod', authors: 'Test', copyLabels: ['TEST-01'] })
+    const simultaneous = await Promise.all([
+      reserve(db, t.users.ana.id, libraryId, book.id),
+      reserve(db, t.users.cene.id, libraryId, book.id),
+    ])
+    const ready = simultaneous.find(r => r.status === 'ready')
+    const waiting = simultaneous.find(r => r.status === 'waiting')
+    expect(ready?.copyId).toBeTruthy()
+    expect(waiting?.copyId).toBeNull()
+    await cancelReservation(db, libraryId, ready!.id)
+    const [promoted] = await t.db.select().from(reservations).where(eq(reservations.id, waiting!.id))
+    expect(promoted).toMatchObject({ status: 'ready', copyId: ready!.copyId })
+  })
+
+  it('gives a free copy to the earlier member if the waitlist already exists', async () => {
+    const libraryId = t.libraries.dom.id
+    const book = await createBook(db, libraryId, { title: 'Vrstni red', authors: 'Test', copyLabels: ['TEST-02'] })
+    const [existing] = await t.db.insert(reservations).values({
+      libraryId,
+      bookId: book.id,
+      userId: t.users.ana.id,
+      createdAt: new Date(Date.now() - 60_000),
+    }).returning()
+    const newcomer = await reserve(db, t.users.cene.id, libraryId, book.id)
+    expect(newcomer.status).toBe('waiting')
+    const [promoted] = await t.db.select().from(reservations).where(eq(reservations.id, existing!.id))
+    expect(promoted?.status).toBe('ready')
+  })
+
+  it('refuses a reservation from a blocked member or for a book with no lendable copy', async () => {
+    const libraryId = t.libraries.dom.id
+    const book = await createBook(db, libraryId, { title: 'Brez izvoda', authors: 'Test', copyLabels: [] })
+    expect((await refusal(reserve(db, t.users.dasa.id, libraryId, t.books[4]!.id))).detail).toMatch(/blokiran/i)
+    expect((await refusal(reserve(db, t.users.ana.id, libraryId, book.id))).detail).toMatch(/nima izvoda/)
   })
 
   it('passes the copy on (or back to the shelf) when the holder cancels', async () => {
@@ -123,7 +185,6 @@ describe('returns and the queue (stories 3 + 5)', () => {
   })
 
   it('expires holds not picked up in time', async () => {
-    // Put D-010 on hold for Ana with a deadline in the past.
     const past = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
     await t.db.update(copies).set({ status: 'on_hold' }).where(eq(copies.id, t.copies['D-010']!.id))
     await t.db.insert(reservations).values({
