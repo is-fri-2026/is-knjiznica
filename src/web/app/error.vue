@@ -9,13 +9,13 @@ useHead({ title: () => (notFound.value ? 'Te strani ni · Shelfie' : 'Napaka · 
 <template>
   <UApp>
     <div class="relative grid min-h-dvh place-items-center overflow-hidden bg-ink-950 px-5">
-      <LibraryScene class="absolute inset-0 opacity-40" />
-      <div class="absolute inset-0 bg-ink-950/60" />
+      <TowerScene contained />
+      <div class="absolute inset-0 bg-ink-950/55" />
       <div class="relative max-w-lg text-center">
-        <p class="numeral-outline text-[9rem] text-sakura-400">
+        <p class="numeral-outline text-[9rem] text-brass-400">
           {{ error.statusCode }}
         </p>
-        <h1 class="font-display mt-4 text-4xl text-white">
+        <h1 class="font-display mt-4 text-4xl text-ink-50">
           {{ notFound ? 'Te knjige ni na polici.' : 'Nekaj se je zataknilo.' }}
         </h1>
         <p class="mt-3 text-ink-200">
@@ -24,7 +24,7 @@ useHead({ title: () => (notFound.value ? 'Te strani ni · Shelfie' : 'Napaka · 
         <UButton
           class="mt-8"
           size="xl"
-          @click="clearError({ redirect: '/catalog' })"
+          @click="clearError({ redirect: '/' })"
         >
           Nazaj v knjižnico
         </UButton>

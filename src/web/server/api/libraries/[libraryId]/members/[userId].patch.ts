@@ -9,11 +9,9 @@ const body = z.object({
   blockedReason: z.string().trim().max(300).nullish(),
 }).refine(b => b.role || b.status, { message: 'Ni sprememb.' })
 
-/** Story 7 + 8: block/unblock (curators: plain members; admins: anyone) and change role (admins). */
 export default defineEventHandler(async (event) => {
   const { libraryId, userId } = routeIds(event, 'userId')
   const { access } = await requireLibraryAccess(event, libraryId)
-  // Hide the library from non-members before revealing anything about its members.
   if (!access) throw notFound('Te knjižnice ni.')
   const input = await readValid(event, body)
   const target = await getMembership(useDb(), libraryId, userId)

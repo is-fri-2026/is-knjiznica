@@ -1,0 +1,240 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "46ef9425-638f-48ad-bc8a-eaff2af0768b",
+  "prevIds": [
+    "ba7caa69-f70b-4157-b4df-fb427603d727"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "membership_requests"
+      ],
+      "writes": [
+        "s|tbl|public.membership_requests",
+        "n|tbl|public.membership_requests",
+        "e|tbl|public.membership_requests",
+        "n|rel|public.membership_requests",
+        "n|type|public.membership_requests",
+        "n|rel|public.membership_requests_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "membership_requests",
+        "membership_requests_library_idx"
+      ],
+      "writes": [
+        "s|idx|public.membership_requests_library_idx",
+        "n|idx|public.membership_requests_library_idx",
+        "e|idx|public.membership_requests_library_idx",
+        "n|rel|public.membership_requests_library_idx"
+      ],
+      "reads": [
+        "n|tbl|public.membership_requests",
+        "n|sch|public",
+        "n|col|public.membership_requests.library_id",
+        "n|col|public.membership_requests.requested_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "membership_requests"
+      ],
+      "writes": [
+        "s|fk|public.membership_requests.membership_requests_user_id_users_id_fkey",
+        "n|fk|public.membership_requests.membership_requests_user_id_users_id_fkey",
+        "e|fk|public.membership_requests.membership_requests_user_id_users_id_fkey",
+        "n|con|public.membership_requests.membership_requests_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.membership_requests",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.membership_requests.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "membership_requests"
+      ],
+      "writes": [
+        "s|fk|public.membership_requests.membership_requests_library_id_libraries_id_fkey",
+        "n|fk|public.membership_requests.membership_requests_library_id_libraries_id_fkey",
+        "e|fk|public.membership_requests.membership_requests_library_id_libraries_id_fkey",
+        "n|con|public.membership_requests.membership_requests_library_id_libraries_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.membership_requests",
+        "n|sch|public",
+        "n|tbl|public.libraries",
+        "n|sch|public",
+        "n|col|public.membership_requests.library_id",
+        "n|col|public.libraries.id",
+        "e|uniqueness|public.libraries.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "membership_requests",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "user_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "library_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "requested_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "membership_requests_library_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "library_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "requested_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "membership_requests_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "membership_requests_library_id_libraries_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "library_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "libraries",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "membership_requests",
+        "name": "membership_requests_pkey",
+        "columns": [
+          "user_id",
+          "library_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

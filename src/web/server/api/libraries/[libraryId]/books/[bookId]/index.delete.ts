@@ -1,7 +1,6 @@
 import { manageCollection } from '#shared/utils/abilities'
 import { deleteBook } from '../../../../../services/catalog'
 
-/** Story 2: remove a book that has no loan history. */
 export default defineEventHandler(async (event) => {
   const { libraryId, bookId } = routeIds(event, 'bookId')
   const { access } = await requireLibraryAccess(event, libraryId)

@@ -7,7 +7,6 @@ function write(level: Level, message: string, fields: Record<string, unknown> = 
   else console.log(line)
 }
 
-/** Structured JSON logger (one line per entry, stdout/stderr). */
 export const logger = {
   debug: (message: string, fields?: Record<string, unknown>) => write('debug', message, fields),
   info: (message: string, fields?: Record<string, unknown>) => write('info', message, fields),

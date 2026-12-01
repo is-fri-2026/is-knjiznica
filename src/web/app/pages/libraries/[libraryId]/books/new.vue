@@ -34,32 +34,20 @@ async function create(data: BookFormData, form: Form<BookFormData> | null) {
 </script>
 
 <template>
-  <div class="max-w-5xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <UButton
-      :to="`/catalog?library=${libraryId}`"
-      color="neutral"
-      variant="link"
-      icon="i-lucide-arrow-left"
-      class="-ml-2.5"
-    >
-      Katalog
-    </UButton>
-    <h1 class="font-display mt-3 text-4xl text-white">
-      Dodaj knjigo
-    </h1>
-    <p class="mt-3 max-w-2xl text-ink-300">
-      Knjiga je naslov v katalogu, izvodi pa fizične knjige na polici. Vsak izvod ima svojo oznako z nalepke.
-    </p>
+  <div class="page medium">
+    <PageHead
+      :back="{ to: `/?library=${libraryId}`, label: 'Katalog' }"
+      title="Dodaj knjigo"
+      lead="Knjiga je naslov v katalogu, izvodi pa fizične knjige na polici. Vsak izvod ima svojo oznako z nalepke."
+    />
     <UAlert
       v-if="!isCurator"
-      class="mt-6"
       color="neutral"
       variant="subtle"
       title="Knjige dodajajo skrbniki knjižnice."
     />
     <div
       v-else
-      class="mt-8"
     >
       <BookForm
         v-model:loading="loading"

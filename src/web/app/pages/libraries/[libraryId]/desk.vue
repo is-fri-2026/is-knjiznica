@@ -15,8 +15,8 @@ const { data: members } = useApi<MemberDto[]>(() => `${base.value}/members`, { i
 const { data: loans, refresh: refreshLoans } = useApi<Page<LoanDto>>(() => `${base.value}/loans`, { query: { scope: 'all', filter: 'active', pageSize: 100 }, immediate: isCurator.value, watch: [isCurator] })
 const { data: holds, refresh: refreshHolds } = useApi<Page<ReservationDto>>(() => `${base.value}/reservations`, { query: { scope: 'all', filter: 'open', pageSize: 100 }, immediate: isCurator.value, watch: [isCurator] })
 const readyHolds = computed(() => holds.value?.items.filter(r => r.status === 'ready') ?? [])
+const operation = ref<'out' | 'in'>('out')
 
-// --- check out
 const memberItems = computed(() => (members.value ?? []).map(m => ({
   label: m.name,
   value: m.userId,
@@ -31,10 +31,10 @@ const outError = ref('')
 const selected = computed(() => members.value?.find(m => m.userId === borrower.value))
 
 // A held copy can only go to the member it is held for: pick them automatically.
-watch(outLabel, (label) => {
-  const hold = readyHolds.value.find(h => h.copyLabel?.toUpperCase() === label.trim().toUpperCase())
+watch([outLabel, readyHolds], ([label, holds]) => {
+  const hold = holds.find(h => h.copyLabel?.toUpperCase() === label.trim().toUpperCase())
   if (hold) borrower.value = hold.user.id
-})
+}, { immediate: true })
 
 async function checkOut() {
   outError.value = ''
@@ -53,7 +53,6 @@ async function checkOut() {
   }
 }
 
-// --- check in
 const inLabel = ref('')
 const inBusy = ref(false)
 const lastIn = ref<CheckInResultDto | null>(null)
@@ -84,31 +83,47 @@ const filteredLoans = computed(() => {
 </script>
 
 <template>
-  <div class="px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <h1 class="font-display text-4xl text-white sm:text-5xl">
-      Izposoja in vračilo
-    </h1>
-    <p class="mt-3 max-w-2xl text-ink-300">
-      Vpiši oznako z nalepke na izvodu. Vrnjen izvod gre samodejno prvemu v čakalni vrsti, sicer nazaj na polico.
-    </p>
+  <div class="page">
+    <PageHead
+      title="Izposoja in vračilo"
+      lead="Vpiši oznako z nalepke na izvodu. Vrnjen izvod gre samodejno prvemu v čakalni vrsti, sicer nazaj na polico."
+    />
 
     <UAlert
       v-if="!isCurator"
-      class="mt-6"
       color="neutral"
       variant="subtle"
       title="Izposojo in vračilo vodijo skrbniki knjižnice."
     />
 
     <template v-else>
-      <div class="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <!-- Check out -->
+      <UFieldGroup
+        class="mb-4 sm:hidden"
+        aria-label="Opravilo na izposojevalnem pultu"
+      >
+        <UButton
+          :variant="operation === 'out' ? 'solid' : 'outline'"
+          :aria-pressed="operation === 'out'"
+          @click="operation = 'out'"
+        >
+          Izposoja
+        </UButton>
+        <UButton
+          :variant="operation === 'in' ? 'solid' : 'outline'"
+          :aria-pressed="operation === 'in'"
+          @click="operation = 'in'"
+        >
+          Vračilo
+        </UButton>
+      </UFieldGroup>
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <form
           class="desk-panel"
+          :class="{ 'max-sm:hidden': operation !== 'out' }"
           @submit.prevent="checkOut"
         >
-          <h2 class="font-display flex items-center gap-3 text-2xl text-white">
-            <span class="grid size-10 place-items-center rounded-xl bg-sakura-500 text-ink-950"><UIcon
+          <h2 class="font-display flex items-center gap-3 text-2xl text-ink-50">
+            <span class="grid size-10 place-items-center rounded-xl bg-brass-500 text-ink-950"><UIcon
               name="i-lucide-arrow-up-right"
               class="size-5"
             /></span>
@@ -153,7 +168,7 @@ const filteredLoans = computed(() => {
           />
           <div
             v-if="lastOut"
-            class="mt-4 rounded-xl border-2 border-mint/60 bg-mint/10 px-4 py-3 text-sm text-ink-100"
+            class="mt-4 rounded-xl border border-mint/60 bg-mint/10 px-4 py-3 text-sm text-ink-100"
           >
             <strong class="text-mint">Izposojeno.</strong> {{ lastOut.book.title }} ({{ lastOut.copyLabel }}) za {{ lastOut.user.name }}, rok {{ formatLong(lastOut.dueAt) }}.
           </div>
@@ -168,12 +183,12 @@ const filteredLoans = computed(() => {
           </UButton>
         </form>
 
-        <!-- Check in -->
         <form
           class="desk-panel"
+          :class="{ 'max-sm:hidden': operation !== 'in' }"
           @submit.prevent="checkIn({ copyLabel: inLabel })"
         >
-          <h2 class="font-display flex items-center gap-3 text-2xl text-white">
+          <h2 class="font-display flex items-center gap-3 text-2xl text-ink-50">
             <span class="grid size-10 place-items-center rounded-xl bg-mint text-ink-950"><UIcon
               name="i-lucide-arrow-down-left"
               class="size-5"
@@ -201,7 +216,7 @@ const filteredLoans = computed(() => {
           />
           <div
             v-if="lastIn"
-            class="mt-4 rounded-xl border-2 px-4 py-3 text-sm text-ink-100"
+            class="mt-4 rounded-xl border px-4 py-3 text-sm text-ink-100"
             :class="lastIn.heldFor ? 'border-sun bg-sun/10' : 'border-mint/60 bg-mint/10'"
           >
             <strong :class="lastIn.heldFor ? 'text-sun' : 'text-mint'">Vrnjeno.</strong>
@@ -226,23 +241,22 @@ const filteredLoans = computed(() => {
         </form>
       </div>
 
-      <!-- Held for pick-up -->
       <section
         v-if="readyHolds.length"
         class="mt-10"
       >
-        <h2 class="font-display text-2xl text-white">
+        <h2 class="font-display text-2xl text-ink-50">
           Na polici za prevzem
         </h2>
         <ul class="mt-4 flex flex-wrap gap-3">
           <li
             v-for="h in readyHolds"
             :key="h.id"
-            class="flex items-center gap-4 rounded-xl border-2 border-sun/70 bg-sun/10 px-4 py-3"
+            class="flex items-center gap-4 rounded-xl border border-sun/70 bg-sun/10 px-4 py-3"
           >
             <span class="tabular font-mono text-lg font-medium text-sun">{{ h.copyLabel }}</span>
             <span class="text-sm">
-              <span class="block font-bold text-white">{{ h.book.title }}</span>
+              <span class="block font-bold text-ink-50">{{ h.book.title }}</span>
               <span class="block text-ink-300">za {{ h.user.name }} · do {{ formatShort(h.readyUntil!) }}</span>
             </span>
             <UButton
@@ -257,10 +271,9 @@ const filteredLoans = computed(() => {
         </ul>
       </section>
 
-      <!-- Active loans -->
       <section class="mt-10">
         <div class="flex flex-wrap items-end justify-between gap-3">
-          <h2 class="font-display text-2xl text-white">
+          <h2 class="font-display text-2xl text-ink-50">
             Trenutno izposojeno <span class="font-sans text-base font-medium text-ink-400 tabular">{{ loans?.total ?? 0 }}</span>
           </h2>
           <UInput
@@ -270,7 +283,7 @@ const filteredLoans = computed(() => {
             class="w-full sm:w-80"
           />
         </div>
-        <div class="relative mt-4 overflow-x-auto rounded-xl border-2 border-ink-800">
+        <div class="relative mt-4 overflow-x-auto rounded-xl border border-ink-800">
           <table class="w-full min-w-[640px] text-left text-sm">
             <thead class="bg-ink-900 text-ink-300">
               <tr>
@@ -291,19 +304,19 @@ const filteredLoans = computed(() => {
                 </th>
               </tr>
             </thead>
-            <tbody class="divide-y-2 divide-ink-800">
+            <tbody class="divide-y divide-ink-800">
               <tr
                 v-for="l in filteredLoans"
                 :key="l.id"
                 :class="l.overdue ? 'bg-ember/5' : ''"
               >
-                <td class="tabular px-4 py-3 font-mono font-medium text-white">
+                <td class="tabular px-4 py-3 font-mono font-medium text-ink-50">
                   {{ l.copyLabel }}
                 </td>
                 <td class="px-4 py-3">
                   <NuxtLink
                     :to="libraryPath(libraryId, `/books/${l.book.id}`)"
-                    class="font-bold text-white hover:text-sakura-300"
+                    class="font-bold text-ink-50 hover:text-brass-300"
                   >{{ l.book.title }}</NuxtLink>
                 </td>
                 <td class="px-4 py-3 text-ink-100">
@@ -346,7 +359,7 @@ const filteredLoans = computed(() => {
 
 <style scoped>
 .desk-panel {
-  border: 2px solid var(--color-ink-800);
+  border: 1px solid var(--color-ink-800);
   border-radius: 1.25rem;
   padding: 1.5rem;
   background: color-mix(in oklab, var(--color-ink-900) 70%, transparent);

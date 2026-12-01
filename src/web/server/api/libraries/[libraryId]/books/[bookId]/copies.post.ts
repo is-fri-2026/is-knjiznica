@@ -4,7 +4,6 @@ import { addCopy } from '../../../../../services/catalog'
 
 const body = z.object({ label: copyLabel, note: optionalText(500) })
 
-/** Story 2: add a copy; it goes to the first member in the queue, if any. */
 export default defineEventHandler(async (event) => {
   const { libraryId, bookId } = routeIds(event, 'bookId')
   const { access } = await requireLibraryAccess(event, libraryId)

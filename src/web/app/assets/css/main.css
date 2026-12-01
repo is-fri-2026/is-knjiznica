@@ -1,152 +1,294 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
-/*
- * Shelfie: a night library drawn as a 2D anime background, browsed like a title wall.
- * Ink-indigo ground, cel-coloured covers, one hot-pink focus colour, and status
- * colours that each mean exactly one thing (yellow = "your copy is waiting").
- */
+@font-face {
+  font-family: Shelfie Baskervville;
+  src: url("/fonts/baskervville.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Shelfie Baskervville;
+  src: url("/fonts/baskervville-italic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Shelfie Cinzel;
+  src: url("/fonts/cinzel-latin-ext.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: Shelfie Cinzel;
+  src: url("/fonts/cinzel-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme static {
-  --font-sans: "Zen Kaku Gothic New", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
-
-  /* Night ink: violet-tinted neutrals. */
-  --color-ink-50: #f4f2ff;
-  --color-ink-100: #e8e5f8;
-  --color-ink-200: #cfcae8;
-  --color-ink-300: #b0a9d2;
-  --color-ink-400: #8e86b6;
-  --color-ink-500: #6e6694;
-  --color-ink-600: #534c77;
-  --color-ink-700: #3b355b;
-  --color-ink-800: #272243;
-  --color-ink-900: #1a1630;
-  --color-ink-950: #0f0c1d;
-
-  /* Sakura: focus and primary action only. */
-  --color-sakura-50: #fff0f5;
-  --color-sakura-100: #ffe0ec;
-  --color-sakura-200: #ffc2d9;
-  --color-sakura-300: #ff94bb;
-  --color-sakura-400: #ff6a9f;
-  --color-sakura-500: #ff4f8b;
-  --color-sakura-600: #ed2a6c;
-  --color-sakura-700: #c81a56;
-  --color-sakura-800: #a51849;
-  --color-sakura-900: #891a41;
-  --color-sakura-950: #4e0821;
-
-  /* Status: one meaning each. */
-  --color-mint: #3ee0a8;   /* on the shelf, you can take it */
-  --color-sky: #6cc7ff;    /* queue / waiting */
-  --color-sun: #ffd23f;    /* a copy is held for YOU */
-  --color-ember: #ff5a4e;  /* overdue, blocked */
-  --color-paper: #f6f3ea;  /* page edges inside covers */
-
+  --font-display: "Shelfie Baskervville", Georgia, serif;
+  --font-crest: "Shelfie Cinzel", "Shelfie Baskervville", Georgia, serif;
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --font-mono: Consolas, monospace;
+  --color-ink-50: #fff3da;
+  --color-ink-100: #f1e4ce;
+  --color-ink-200: #d9cbb6;
+  --color-ink-300: #c3b39f;
+  --color-ink-400: #ab9b88;
+  --color-ink-500: #887a68;
+  --color-ink-600: #70604d;
+  --color-ink-700: #584837;
+  --color-ink-800: #2c3157;
+  --color-ink-900: #181d38;
+  --color-ink-950: #0e1226;
+  --color-brass-50: #fff8e9;
+  --color-brass-100: #fceed1;
+  --color-brass-200: #f6dbac;
+  --color-brass-300: #edc686;
+  --color-brass-400: #dfb16e;
+  --color-brass-500: #cb9550;
+  --color-brass-600: #aa7436;
+  --color-brass-700: #83562d;
+  --color-brass-800: #67452a;
+  --color-brass-900: #513822;
+  --color-brass-950: #301f13;
+  --color-night: #121833;
+  --color-dusk: #232b55;
+  --color-oxblood: #6e1f23;
+  --color-bottle: #1f3b33;
+  --color-plum: #4a1e3a;
+  --color-gilt: #d9a845;
+  --color-candle: #ffc96b;
+  --color-mint: #a7c398;
+  --color-sky: #a6c8cf;
+  --color-sun: #f0c77e;
+  --color-ember: #f1a08a;
+  --color-paper: #f1dfba;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
-
-:root {
-  --ui-radius: 0.5rem;
-  /* Ambient light of the wall; the focused cover repaints it. */
-  --ambient: #8b7cff;
-}
-
-.dark {
+:root,
+.dark,
+.light {
+  color-scheme: dark;
+  --ui-radius: 0.32rem;
+  --control-radius: 6px;
+  --panel-radius: 12px;
+  --item-radius: 5px;
   --ui-bg: var(--color-ink-950);
-  --ui-bg-muted: var(--color-ink-900);
-  --ui-bg-elevated: var(--color-ink-900);
-  --ui-bg-accented: var(--color-ink-800);
-  --ui-border: var(--color-ink-800);
-  --ui-border-muted: var(--color-ink-800);
-  --ui-border-accented: var(--color-ink-700);
+  --ui-bg-muted: #171c37;
+  --ui-bg-elevated: #1b2142;
+  --ui-bg-accented: #272e57;
+  --ui-bg-inverted: #f1e4ce;
+  --ui-border: #474d7a;
+  --ui-border-muted: #2c3157;
+  --ui-border-accented: #8a7a5a;
   --ui-text: var(--color-ink-100);
   --ui-text-toned: var(--color-ink-200);
   --ui-text-muted: var(--color-ink-300);
   --ui-text-dimmed: var(--color-ink-400);
-  --ui-text-highlighted: #fff;
+  --ui-text-highlighted: var(--color-ink-50);
   --ui-text-inverted: var(--color-ink-950);
-  --ui-primary: var(--color-sakura-500);
+  --ui-primary: var(--color-brass-300);
 }
-
 @layer base {
-  html {
+  html,
+  body {
     background: var(--color-ink-950);
-    color-scheme: dark;
-    -webkit-tap-highlight-color: transparent;
+    color: var(--ui-text);
   }
   body {
     font-family: var(--font-sans);
-    background: var(--color-ink-950);
-    color: var(--ui-text);
-    font-feature-settings: "palt" 0;
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: var(--color-sakura-500);
-    color: var(--color-ink-950);
-  }
-  input, textarea {
-    caret-color: var(--color-sakura-400);
+    background: #d9a845;
+    color: #121833;
   }
   :focus-visible {
-    outline: 2px solid var(--color-sakura-400);
-    outline-offset: 2px;
+    outline: 2px solid #f4ca83;
+    outline-offset: 3px;
+  }
+  input,
+  textarea {
+    caret-color: var(--ui-primary);
   }
   a {
     text-underline-offset: 0.2em;
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-ink-700) transparent;
+    scrollbar-color: #8a6a3c var(--color-ink-950);
   }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: var(--color-ink-700); border-radius: 99px; border: 3px solid var(--color-ink-950); }
-  ::-webkit-scrollbar-track { background: transparent; }
-  .tabular { font-variant-numeric: tabular-nums; }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    overflow-wrap: break-word;
+  }
+  /* Keep the Nuxt DevTools glow from extending full-height pages. */
+  body > devframes-onboard {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 0;
+  }
 }
-
 @utility font-display {
   font-family: var(--font-display);
   font-weight: 400;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
-
-/* Screentone: the halftone dots of manga print. */
-@utility screentone {
-  background-image: radial-gradient(color-mix(in oklab, currentColor 32%, transparent) 1.1px, transparent 1.35px);
-  background-size: 6px 6px;
+@utility tabular {
+  font-variant-numeric: tabular-nums;
 }
-
-/* Outlined giant numerals for queue positions. */
 @utility numeral-outline {
   font-family: var(--font-display);
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 2px currentColor;
-  paint-order: stroke fill;
-  line-height: 0.8;
+  color: var(--color-brass-300);
+  line-height: 0.9;
 }
-
-/* Filter chips (catalogue, my loans): pill toggles in a row that scrolls sideways on phones. */
 @layer components {
-  .chips { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 0.45rem; flex-shrink: 0;
-    border: 2px solid var(--color-ink-800); border-radius: 999px; padding: 0.3rem 0.85rem;
-    font-size: 0.875rem; font-weight: 700; color: var(--color-ink-100); background: var(--color-ink-900);
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, scale 150ms var(--ease-out-expo);
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
   }
-  .chip:hover { border-color: var(--color-ink-600); }
-  .chip:active { scale: 0.97; }
-  .chip.on { background: var(--color-ink-50); border-color: var(--color-ink-50); color: var(--color-ink-950); }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border: 1px solid #66533d;
+    border-radius: var(--control-radius);
+    padding: 0.42rem 0.8rem;
+    font-size: 0.875rem;
+    color: #ddccb3;
+  }
+  .chip:hover,
+  .chip.on {
+    background: #463928;
+    border-color: #bc945c;
+    color: #ffdda0;
+  }
+  .page-width {
+    width: min(100%, 1480px);
+    margin-inline: auto;
+  }
+  .page {
+    --page-gutter: clamp(16px, 3.4vw, 56px);
+    padding: clamp(28px, 4vw, 56px) var(--page-gutter) clamp(56px, 6vw, 96px);
+  }
+  .page.narrow {
+    max-width: calc(820px + 2 * var(--page-gutter));
+  }
+  .page.medium {
+    max-width: calc(1120px + 2 * var(--page-gutter));
+  }
+  .section-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.5rem, 1.2rem + 0.9vw, 1.875rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--color-ink-50);
+  }
+  .page-section {
+    margin-top: 3rem;
+  }
+  .inner-page h1,
+  .inner-page h2,
+  .inner-page h3 {
+    color: var(--color-ink-50);
+  }
+  .wood-lip {
+    background: linear-gradient(
+      #a07244 0 9%,
+      #68472d 10% 27%,
+      #92643c 28% 38%,
+      #513622 39% 72%,
+      #36261c 73% 88%,
+      #60432e 89%
+    );
+    border-block: 1px solid #21180f;
+    box-shadow: 0 6px 9px #0e0a0670;
+  }
 }
-
+:root {
+  --dock-h: 0px;
+  --screen: calc(100dvh - var(--dock-h));
+}
+@media (max-width: 760px) {
+  :root {
+    --dock-h: calc(64px + env(safe-area-inset-bottom));
+  }
+  body {
+    padding-bottom: var(--dock-h);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Keep menu overrides above Nuxt UI's Tailwind utility layer. */
+.wood-menu {
+  background: linear-gradient(#26180f, #170e0a);
+  color: #e2d1ae;
+  box-shadow:
+    inset 0 0 0 1px #8a6a3c,
+    inset 0 0 0 4px #170e0a,
+    inset 0 0 0 5px #d9a84526,
+    0 18px 36px #02030ccc;
+}
+.wood-menu [data-slot="viewport"] > *,
+.wood-menu [data-slot="viewport"] {
+  border-color: #4a2f1c;
+}
+.wood-menu [data-slot="group"] {
+  padding: 6px;
+}
+.wood-menu [data-slot="item"] {
+  color: #e2d1ae;
+  font-size: 14px;
+}
+.wood-menu [data-slot="item"][data-highlighted],
+.wood-menu [data-slot="item"][data-state="open"] {
+  color: #fff0c4;
+}
+.wood-menu [data-slot="item"][data-highlighted]::before,
+.wood-menu [data-slot="item"][data-state="open"]::before {
+  background: #3a2614;
+  box-shadow: inset 0 0 0 1px #6b4a2c;
+}
+.wood-menu [data-slot="item"][data-state="checked"] {
+  color: #ffd98a;
+}
+.wood-menu [data-slot="itemLeadingIcon"],
+.wood-menu [data-slot="itemTrailingIcon"] {
+  color: #d9a845;
+}
+.wood-menu [data-slot="label"] {
+  color: #b9a989;
+  font: 700 12px var(--font-crest);
+  letter-spacing: 0.06em;
+}
+.wood-menu [data-slot="separator"] {
+  background: #4a2f1c;
 }

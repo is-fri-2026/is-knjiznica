@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm'
 import type { BookDetailDto, BookSummaryDto, CopyDto, QueueEntryDto } from '#shared/types/dto'
 import { hasRole } from '#shared/utils/roles'
+import { normalizeIsbn } from '#shared/utils/isbn'
 import type { LibraryAccess } from '#shared/utils/abilities'
 import { books, copies, libraries, loans, memberships, reservations, users } from '../db/schema'
 import type { BookRow, CopyStatus } from '../db/schema'
 import { conflict, notFound } from '../utils/problem'
 import { type AnyDb, type LibraryScope, inLibraries, iso, isoOrNull } from './common'
-import { releaseCopy, renewBlockedReason, reserveBlockedReason } from './circulation'
+import { lockCirculationLibrary, releaseCopy, renewBlockedReason, reserveBlockedReason } from './circulation'
 
 export interface BookSearch {
   q?: string
@@ -21,8 +22,6 @@ export interface BookSearch {
 /** The outer book row inside correlated subqueries; Drizzle leaves columns unqualified in single-table selects. */
 const BOOK_ID = sql.raw('"books"."id"')
 
-/** Columns every book summary needs, computed per book with correlated subqueries. */
-/** `userId` is null for a logged-out visitor: the `my…` columns then match nothing. */
 function summaryColumns(userId: number | null) {
   return {
     id: books.id,
@@ -92,14 +91,6 @@ async function toSummaries(db: AnyDb, rows: SummaryRow[]): Promise<BookSummaryDt
   }))
 }
 
-/** Normalises an ISBN typed with dashes or spaces. */
-export const cleanIsbn = (isbn: string) => isbn.replace(/[\s-]/g, '').toUpperCase()
-
-/**
- * Story 1: keyword search over title, authors, ISBN, genre and description, typo tolerant.
- * `scope` is one library, or the caller's libraries for the cross-library catalogue.
- * `userId` is null for a logged-out visitor.
- */
 export async function searchBooks(db: AnyDb, scope: LibraryScope, userId: number | null, search: BookSearch) {
   const conditions: SQL[] = [inLibraries(books.libraryId, scope)]
   const q = search.q?.trim().toLowerCase()
@@ -107,7 +98,7 @@ export async function searchBooks(db: AnyDb, scope: LibraryScope, userId: number
 
   if (q) {
     const like = `%${q.replace(/[\\%_]/g, m => `\\${m}`)}%`
-    const isbn = cleanIsbn(q)
+    const isbn = normalizeIsbn(q)
     conditions.push(sql`(
       lower(${books.title}) like ${like} or lower(${books.authors}) like ${like}
       or lower(coalesce(${books.genre}, '')) like ${like} or lower(coalesce(${books.description}, '')) like ${like}
@@ -134,7 +125,6 @@ export async function searchBooks(db: AnyDb, scope: LibraryScope, userId: number
   return { items: await toSummaries(db, rows as SummaryRow[]), total }
 }
 
-/** Distinct genres with counts, for the catalogue rows and filters. */
 export async function listGenres(db: AnyDb, scope: LibraryScope) {
   const rows = await db.select({ genre: books.genre, count: sql<number>`count(*)::int` })
     .from(books).where(and(inLibraries(books.libraryId, scope), isNotNull(books.genre)))
@@ -148,11 +138,8 @@ export async function getBookRow(db: AnyDb, libraryId: number, bookId: number): 
   return book
 }
 
-/**
- * Story 1 + 5: the book page, with copies, queue and what the caller may do.
- * A logged-out visitor (`userId` and `access` null) sees availability only: no names, no loans of their own.
- */
-export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number, userId: number | null, access: LibraryAccess | null): Promise<BookDetailDto> {
+/** Public book pages include availability. Queue names and personal loans depend on the caller. */
+export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number, userId: number | null, access: LibraryAccess | null, requested = false): Promise<BookDetailDto> {
   const book = await getBookRow(db, libraryId, bookId)
   const isCurator = !!access && hasRole(access.role, 'curator') && access.status === 'active'
   const [summaryRow] = await db.select(summaryColumns(userId)).from(books).where(eq(books.id, bookId)).limit(1)
@@ -226,9 +213,12 @@ export async function getBookDetail(db: AnyDb, libraryId: number, bookId: number
     createdAt: iso(book.createdAt),
     copies: copyDtos.filter(c => isCurator || c.status !== 'withdrawn'),
     queue,
-    reserveBlockedReason: userId === null || !access
+    reserveBlockedReason: userId === null
       ? 'Za rezervacijo se prijavi.'
-      : await reserveBlockedReason(db, libraryId, bookId, userId, access.status === 'active'),
+      : !access
+          ? 'Za izposojo in rezervacijo moraš biti član te knjižnice.'
+          : await reserveBlockedReason(db, libraryId, bookId, userId, access.status === 'active'),
+    membership: access ? access.status : requested ? 'requested' : null,
     myLoan,
   }
 }
@@ -244,11 +234,10 @@ export interface BookInput {
   coverUrl?: string | null
 }
 
-/** Story 2: add a book with its copies (labels). */
 export async function createBook(db: AnyDb, libraryId: number, input: BookInput & { copyLabels: string[] }) {
   return db.transaction(async (tx) => {
     const { copyLabels, ...data } = input
-    const [book] = await tx.insert(books).values({ ...data, isbn: data.isbn ? cleanIsbn(data.isbn) : null, libraryId }).returning()
+    const [book] = await tx.insert(books).values({ ...data, isbn: data.isbn ? normalizeIsbn(data.isbn) : null, libraryId }).returning()
     const labels = [...new Set(copyLabels.map(l => l.trim().toUpperCase()).filter(Boolean))]
     if (labels.length) await tx.insert(copies).values(labels.map(label => ({ bookId: book!.id, libraryId, label })))
     return book!
@@ -257,28 +246,29 @@ export async function createBook(db: AnyDb, libraryId: number, input: BookInput 
 
 export async function updateBook(db: AnyDb, libraryId: number, bookId: number, input: Partial<BookInput>) {
   await getBookRow(db, libraryId, bookId)
-  const data = { ...input, ...(input.isbn !== undefined ? { isbn: input.isbn ? cleanIsbn(input.isbn) : null } : {}) }
+  const data = { ...input, ...(input.isbn !== undefined ? { isbn: input.isbn ? normalizeIsbn(input.isbn) : null } : {}) }
   const [book] = await db.update(books).set(data).where(eq(books.id, bookId)).returning()
   return book!
 }
 
-/** Deletes a book; refused while any copy is out or the book has loan history. */
 export async function deleteBook(db: AnyDb, libraryId: number, bookId: number) {
-  await getBookRow(db, libraryId, bookId)
-  const busy = await db.$count(copies, and(eq(copies.bookId, bookId), inArray(copies.status, ['on_loan', 'on_hold'])))
-  if (busy > 0) throw conflict('Knjige ni mogoče izbrisati, dokler je kateri izvod izposojen ali na prevzemu.')
-  const history = await db.$count(loans, sql`${loans.copyId} in (select id from copies where book_id = ${bookId})`)
-  if (history > 0) throw conflict('Knjiga ima zgodovino izposoj; namesto brisanja umakni njene izvode.')
-  await db.delete(books).where(eq(books.id, bookId))
+  await db.transaction(async (tx) => {
+    await lockCirculationLibrary(tx, libraryId)
+    await getBookRow(tx, libraryId, bookId)
+    const busy = await tx.$count(copies, and(eq(copies.bookId, bookId), inArray(copies.status, ['on_loan', 'on_hold'])))
+    if (busy > 0) throw conflict('Knjige ni mogoče izbrisati, dokler je kateri izvod izposojen ali na prevzemu.')
+    const history = await tx.$count(loans, sql`${loans.copyId} in (select id from copies where book_id = ${bookId})`)
+    if (history > 0) throw conflict('Knjiga ima zgodovino izposoj; namesto brisanja umakni njene izvode.')
+    await tx.delete(books).where(eq(books.id, bookId))
+  })
 }
 
 export async function addCopy(db: AnyDb, libraryId: number, bookId: number, input: { label: string, note?: string | null }) {
-  await getBookRow(db, libraryId, bookId)
   return db.transaction(async (tx) => {
-    const [library] = await tx.select().from(libraries).where(eq(libraries.id, libraryId)).limit(1)
+    const library = await lockCirculationLibrary(tx, libraryId)
+    await getBookRow(tx, libraryId, bookId)
     const [copy] = await tx.insert(copies).values({ bookId, libraryId, label: input.label.trim().toUpperCase(), note: input.note ?? null }).returning()
-    // A new copy goes straight to the first member waiting for the book (rule 5).
-    await releaseCopy(tx, library!, copy!.id)
+    await releaseCopy(tx, library, copy!.id)
     return copy!
   })
 }
@@ -289,10 +279,10 @@ async function getCopy(db: AnyDb, libraryId: number, copyId: number) {
   return copy
 }
 
-/** Edit label/note, or mark a copy lost / withdrawn / found again (rule 7). */
 export async function updateCopy(db: AnyDb, libraryId: number, copyId: number, input: { label?: string, note?: string | null, status?: Extract<CopyStatus, 'available' | 'lost' | 'withdrawn'> }) {
-  const copy = await getCopy(db, libraryId, copyId)
   return db.transaction(async (tx) => {
+    const library = await lockCirculationLibrary(tx, libraryId)
+    const copy = await getCopy(tx, libraryId, copyId)
     const data: Partial<typeof copies.$inferInsert> = {}
     if (input.label !== undefined) data.label = input.label.trim().toUpperCase()
     if (input.note !== undefined) data.note = input.note
@@ -302,24 +292,24 @@ export async function updateCopy(db: AnyDb, libraryId: number, copyId: number, i
     }
     if (Object.keys(data).length) await tx.update(copies).set(data).where(eq(copies.id, copyId))
     if (input.status === 'available' && copy.status !== 'available') {
-      const [library] = await tx.select().from(libraries).where(eq(libraries.id, libraryId)).limit(1)
-      await releaseCopy(tx, library!, copyId)
+      await releaseCopy(tx, library, copyId)
     }
     const [updated] = await tx.select().from(copies).where(eq(copies.id, copyId))
     return updated!
   })
 }
 
-/** Deletes a copy with no history; others must be withdrawn (rule 7). */
 export async function deleteCopy(db: AnyDb, libraryId: number, copyId: number) {
-  const copy = await getCopy(db, libraryId, copyId)
-  if (copy.status === 'on_loan' || copy.status === 'on_hold') throw conflict('Izvod je izposojen ali na prevzemu.')
-  const history = await db.$count(loans, eq(loans.copyId, copyId)) + await db.$count(reservations, eq(reservations.copyId, copyId))
-  if (history > 0) throw conflict('Izvod ima zgodovino izposoj; namesto brisanja ga umakni.')
-  await db.delete(copies).where(eq(copies.id, copyId))
+  await db.transaction(async (tx) => {
+    await lockCirculationLibrary(tx, libraryId)
+    const copy = await getCopy(tx, libraryId, copyId)
+    if (copy.status === 'on_loan' || copy.status === 'on_hold') throw conflict('Izvod je izposojen ali na prevzemu.')
+    const history = await tx.$count(loans, eq(loans.copyId, copyId)) + await tx.$count(reservations, eq(reservations.copyId, copyId))
+    if (history > 0) throw conflict('Izvod ima zgodovino izposoj; namesto brisanja ga umakni.')
+    await tx.delete(copies).where(eq(copies.id, copyId))
+  })
 }
 
-/** Is the user an active member? Used to filter borrowers for the desk. */
 export async function isActiveMember(db: AnyDb, libraryId: number, userId: number) {
   return (await db.$count(memberships, and(eq(memberships.libraryId, libraryId), eq(memberships.userId, userId), eq(memberships.status, 'active')))) > 0
 }

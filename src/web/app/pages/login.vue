@@ -22,7 +22,7 @@ async function submit(event: FormSubmitEvent<z.output<typeof schema>>) {
   try {
     await $fetch('/api/auth/login', { method: 'POST', body: event.data })
     await refreshSession()
-    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/catalog'
+    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
     await navigateTo(redirect)
   }
   catch (e) {
@@ -33,7 +33,7 @@ async function submit(event: FormSubmitEvent<z.output<typeof schema>>) {
   }
 }
 
-const demo = ['cene@shelfie.test', 'bojan@shelfie.test', 'ana@shelfie.test', 'eva@shelfie.test']
+const demo = ['cene@shelfie.test', 'bojan@shelfie.test', 'ana@shelfie.test', 'eva@shelfie.test', 'dasa@shelfie.test', 'filip@shelfie.test', 'gaja@shelfie.test']
 function useDemo(email: string) {
   state.email = email
   state.password = 'shelfie-demo'
@@ -42,11 +42,11 @@ function useDemo(email: string) {
 
 <template>
   <div>
-    <h1 class="font-display text-4xl leading-tight text-white">
-      Polica te že čaka.
+    <h1 class="font-display text-4xl leading-tight text-ink-50">
+      Prijava v knjižnico
     </h1>
     <p class="mt-3 text-ink-300">
-      Prijavi se in poglej, kaj te čaka, kdaj vračaš in kdo je v vrsti.
+      Preveri svoje izposoje, rezervacije in roke vračila.
     </p>
 
     <UForm
@@ -101,16 +101,16 @@ function useDemo(email: string) {
       Še nimaš računa?
       <NuxtLink
         to="/register"
-        class="font-bold text-sakura-400 underline hover:text-sakura-300"
+        class="font-bold text-brass-400 underline hover:text-brass-300"
       >
         Ustvari ga
       </NuxtLink>
     </p>
 
-    <div class="mt-10 rounded-xl border-2 border-dashed border-ink-700 p-4">
-      <p class="text-sm font-bold text-ink-200">
-        Demo računi (geslo shelfie-demo)
-      </p>
+    <details class="mt-7 border-t border-ink-700 pt-4">
+      <summary class="cursor-pointer text-sm font-medium text-ink-200">
+        Preizkusi demo račun
+      </summary>
       <div class="mt-3 flex flex-wrap gap-2">
         <UButton
           v-for="email in demo"
@@ -124,6 +124,6 @@ function useDemo(email: string) {
           {{ email.split('@')[0] }}
         </UButton>
       </div>
-    </div>
+    </details>
   </div>
 </template>

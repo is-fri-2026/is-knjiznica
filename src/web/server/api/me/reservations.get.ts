@@ -6,7 +6,6 @@ const query = paginationQuery.extend({
   library: z.coerce.number().int().positive().optional(),
 })
 
-/** Story 5 across libraries: the caller's own reservations, with queue positions. */
 export default defineEventHandler(async (event) => {
   const user = await requireAuthUser(event)
   const q = queryValid(event, query)

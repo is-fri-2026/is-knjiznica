@@ -12,7 +12,10 @@ import {
   manageLoans,
   manageMembers,
   renewLoan,
+  requestLibrary,
   reserveBook,
+  reviewLibraryRequests,
+  reviewMembershipRequests,
   viewCatalog,
   viewMemberLoans,
   viewMembers,
@@ -28,16 +31,33 @@ const admin = { role: 'admin' as const, status: 'active' as const }
 describe('library abilities', () => {
   it('denies guests', async () => {
     expect(await allows(viewCatalog, null, member)).toBe(false)
-    expect(await allows(createLibrary, null)).toBe(false)
+    expect(await allows(createLibrary, null, true)).toBe(false)
+    expect(await allows(requestLibrary, null)).toBe(false)
   })
 
-  it('lets any signed-in user create a library', async () => {
-    expect(await allows(createLibrary, alice)).toBe(true)
+  it('lets any signed-in user propose a library, but only a site admin create one or review proposals', async () => {
+    expect(await allows(requestLibrary, alice)).toBe(true)
+    await expect(authorize(createLibrary, alice, false)).rejects.toMatchObject({ statusCode: 403 })
+    await expect(authorize(reviewLibraryRequests, alice, false)).rejects.toMatchObject({ statusCode: 403 })
+    expect(await allows(createLibrary, alice, true)).toBe(true)
+    expect(await allows(reviewLibraryRequests, alice, true)).toBe(true)
   })
 
   it('answers non-members with 404 so the library stays hidden', async () => {
     await expect(authorize(viewCatalog, alice, null)).rejects.toMatchObject({ statusCode: 404 })
     await expect(authorize(manageLibrary, alice, null)).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('tells a non-member why they cannot reserve instead of hiding the library', async () => {
+    await expect(authorize(reserveBook, alice, null)).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('lets curators and admins review requests to join', async () => {
+    expect(await allows(reviewMembershipRequests, alice, member)).toBe(false)
+    expect(await allows(reviewMembershipRequests, alice, blockedCurator)).toBe(false)
+    expect(await allows(reviewMembershipRequests, alice, curator)).toBe(true)
+    expect(await allows(reviewMembershipRequests, alice, admin)).toBe(true)
+    await expect(authorize(reviewMembershipRequests, alice, null)).rejects.toMatchObject({ statusCode: 404 })
   })
 
   it('answers members without the role with 403', async () => {

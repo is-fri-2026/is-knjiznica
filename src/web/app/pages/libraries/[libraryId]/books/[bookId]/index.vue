@@ -2,9 +2,8 @@
 import type { BookDetailDto, CopyDto } from '#shared/types/dto'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
-// A logged-out visitor may read any book page (the public catalogue); acting on it needs a login.
 const route = useRoute()
-const { loggedIn } = useUserSession()
+const { loggedIn, user } = useUserSession()
 const { $api } = useNuxtApp()
 const toast = useToast()
 const { libraryId, library, isCurator, isBlocked, refresh: refreshLibrary } = useLibrary()
@@ -14,7 +13,6 @@ const url = computed(() => `/api/libraries/${libraryId.value}/books/${bookId.val
 const { data: book, error, refresh } = useApi<BookDetailDto>(() => url.value, { key: computed(() => `book-${libraryId.value}-${bookId.value}`) })
 useHead({ title: () => (book.value ? `${book.value.title} · Shelfie` : 'Knjiga · Shelfie') })
 
-const status = computed(() => (book.value ? obiStatus(book.value) : null))
 const myQueue = computed(() => book.value?.queue.find(q => q.isMe) ?? null)
 const languages: Record<string, string> = { sl: 'slovenščina', en: 'angleščina', de: 'nemščina', hr: 'hrvaščina', sr: 'srbščina', it: 'italijanščina', fr: 'francoščina', es: 'španščina', ru: 'ruščina' }
 
@@ -24,7 +22,7 @@ async function act(key: string, fn: () => Promise<unknown>, success: string) {
   try {
     await fn()
     toast.add({ title: success, color: 'success', icon: 'i-lucide-check' })
-    await Promise.all([refresh(), refreshLibrary()])
+    await Promise.all([refresh(), refreshLibrary(), refreshNuxtData('me')])
   }
   catch (e) {
     toast.add({ title: 'Ni šlo', description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -34,14 +32,16 @@ async function act(key: string, fn: () => Promise<unknown>, success: string) {
   }
 }
 
-const reserve = () => act('reserve', () => $api(`${url.value}/reservations`, { method: 'POST' }), 'Dodan si v čakalno vrsto')
+const asking = ref(false)
+const joinRequest = () => act('join', () => $api(`/api/libraries/${libraryId.value}/membership-requests`, { method: 'POST' }), 'Prošnja za članstvo je poslana').then(() => asking.value = false)
+const withdrawRequest = () => act('withdraw', () => $api(`/api/libraries/${libraryId.value}/membership-requests/${user.value?.id}`, { method: 'DELETE' }), 'Prošnja je umaknjena')
+const reserve = () => act('reserve', () => $api(`${url.value}/reservations`, { method: 'POST' }), 'Rezervacija je oddana')
 const cancel = (id: number) => act(`cancel-${id}`, () => $api(`/api/libraries/${libraryId.value}/reservations/${id}`, { method: 'DELETE' }), 'Rezervacija je preklicana')
 const renew = (loanId: number) => act('renew', () => $api(`/api/libraries/${libraryId.value}/loans/${loanId}/renew`, { method: 'POST' }), 'Izposoja je podaljšana')
 const checkIn = (loanId: number) => act(`in-${loanId}`, () => $api(`/api/libraries/${libraryId.value}/loans/checkin`, { method: 'POST', body: { loanId } }), 'Izvod je vrnjen')
 const setCopy = (copy: CopyDto, body: Record<string, unknown>, msg: string) => act(`copy-${copy.id}`, () => $api(`/api/libraries/${libraryId.value}/copies/${copy.id}`, { method: 'PATCH', body }), msg)
 const removeCopy = (copy: CopyDto) => act(`copy-${copy.id}`, () => $api(`/api/libraries/${libraryId.value}/copies/${copy.id}`, { method: 'DELETE' }), `Izvod ${copy.label} je izbrisan`)
 
-// --- curator: add a copy
 const newLabel = ref('')
 async function addCopy() {
   if (!newLabel.value.trim()) return
@@ -49,14 +49,13 @@ async function addCopy() {
   newLabel.value = ''
 }
 
-// --- curator: delete the book
 const confirmDelete = ref(false)
 async function deleteBook() {
   busy.value = 'delete'
   try {
     await $api(url.value, { method: 'DELETE' })
     toast.add({ title: 'Knjiga je odstranjena iz kataloga', color: 'success' })
-    await navigateTo(`/catalog?library=${libraryId.value}`)
+    await navigateTo(`/?library=${libraryId.value}`)
   }
   catch (e) {
     toast.add({ title: 'Ni šlo', description: problemMessage(e), color: 'error' })
@@ -102,16 +101,16 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
         icon="i-lucide-book-x"
         title="Te knjige ni v katalogu"
         description="Morda je bila odstranjena."
-        :actions="[{ label: 'Nazaj na katalog', to: '/catalog' }]"
+        :actions="[{ label: 'Nazaj v katalog', to: '/' }]"
       />
     </div>
 
     <div
-      v-else-if="book && status"
+      v-else-if="book"
       class="relative px-5 py-6 sm:px-8 lg:px-10 lg:py-8"
     >
       <UButton
-        to="/catalog"
+        :to="{ path: '/', query: { library: book.libraryId } }"
         color="neutral"
         variant="link"
         icon="i-lucide-arrow-left"
@@ -120,76 +119,71 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
         Katalog · {{ book.libraryName }}
       </UButton>
 
-      <div class="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:gap-14">
-        <!-- Cover -->
-        <div class="mx-auto w-56 sm:w-64 lg:sticky lg:top-8 lg:mx-0 lg:w-full lg:self-start">
+      <div class="book-layout mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:gap-14">
+        <div class="book-stand lg:sticky lg:top-8 lg:w-full lg:self-start">
           <div class="cover-float">
-            <BookCover :book="book">
-              <ObiBand
-                :status="status"
-                size="lg"
-              />
-            </BookCover>
+            <BookCover
+              :book="book"
+              :style="{ viewTransitionName: 'book-' + book.id }"
+            />
+            <div
+              class="wood-lip h-3"
+              aria-hidden="true"
+            />
           </div>
-          <CopyPips
-            :available="book.availableCopies"
-            :total="book.totalCopies"
-            class="mt-5 justify-center lg:justify-start"
-          />
         </div>
 
-        <!-- Details -->
-        <div class="min-w-0">
-          <h1 class="font-display text-4xl leading-[1.05] text-balance text-white sm:text-5xl xl:text-6xl">
-            {{ book.title }}
-          </h1>
-          <p class="mt-3 text-xl text-ink-100">
-            {{ book.authors }}
-          </p>
-          <dl class="mt-5 flex flex-wrap gap-2 text-sm">
-            <div
-              v-if="book.genre"
-              class="meta"
-            >
-              <dt class="sr-only">
-                Žanr
-              </dt><dd class="capitalize">
-                {{ book.genre }}
-              </dd>
-            </div>
-            <div
-              v-if="book.publishedYear"
-              class="meta"
-            >
-              <dt class="sr-only">
-                Leto
-              </dt><dd class="tabular">
-                {{ book.publishedYear }}
-              </dd>
-            </div>
-            <div
-              v-if="book.language"
-              class="meta"
-            >
-              <dt class="sr-only">
-                Jezik
-              </dt><dd>{{ languages[book.language] ?? book.language }}</dd>
-            </div>
-            <div class="meta">
-              <dt class="text-ink-400">
-                ISBN
-              </dt><dd class="tabular font-mono">
-                {{ book.isbn ?? 'brez' }}
-              </dd>
-            </div>
-          </dl>
+        <div class="book-details min-w-0">
+          <header class="book-heading">
+            <h1 class="font-display text-4xl leading-[1.05] text-balance text-ink-50 sm:text-5xl xl:text-6xl">
+              {{ book.title }}
+            </h1>
+            <p class="mt-3 text-xl text-ink-100">
+              {{ book.authors }}
+            </p>
+            <dl class="mt-5 flex flex-wrap gap-2 text-sm">
+              <div
+                v-if="book.genre"
+                class="meta"
+              >
+                <dt class="sr-only">
+                  Žanr
+                </dt><dd class="capitalize">
+                  {{ book.genre }}
+                </dd>
+              </div>
+              <div
+                v-if="book.publishedYear"
+                class="meta"
+              >
+                <dt class="sr-only">
+                  Leto
+                </dt><dd class="tabular">
+                  {{ book.publishedYear }}
+                </dd>
+              </div>
+              <div
+                v-if="book.language"
+                class="meta"
+              >
+                <dt class="sr-only">
+                  Jezik
+                </dt><dd>{{ languages[book.language] ?? book.language }}</dd>
+              </div>
+              <div class="meta">
+                <dt class="text-ink-400">
+                  ISBN
+                </dt><dd class="tabular font-mono">
+                  {{ book.isbn ?? 'brez' }}
+                </dd>
+              </div>
+            </dl>
+          </header>
 
-          <!-- What you can do now -->
           <section
             class="mt-8 max-w-2xl"
             aria-label="Stanje zate"
           >
-            <!-- Logged out: availability, and the way to borrow or reserve -->
             <div
               v-if="!loggedIn"
               class="panel"
@@ -197,20 +191,20 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             >
               <p
                 class="font-display text-2xl"
-                :class="book.availableCopies > 0 ? 'text-mint' : 'text-white'"
+                :class="book.availableCopies > 0 ? 'text-mint' : 'text-ink-50'"
               >
                 <template v-if="book.availableCopies > 0">
-                  Na polici {{ book.availableCopies === 1 ? 'je' : 'so' }} {{ book.availableCopies }} od {{ book.totalCopies }}.
+                  Na voljo: {{ book.availableCopies }} od {{ book.totalCopies }}.
                 </template>
                 <template v-else>
-                  {{ book.totalCopies ? 'Vsi izvodi so izposojeni.' : 'Ta knjiga nima izvoda za izposojo.' }}
+                  {{ book.totalCopies ? 'Trenutno ni prostih izvodov.' : 'Ta knjiga nima izvoda za izposojo.' }}
                 </template>
               </p>
               <p class="mt-2 text-ink-100">
                 Knjiga je v knjižnici {{ book.libraryName }}<template v-if="book.queueLength">
                   , v vrsti {{ plural(book.queueLength, ['čaka', 'čakata', 'čakajo', 'čaka']) }} {{ book.queueLength }}
                 </template>.
-                Za izposojo in rezervacijo se prijavi kot član te knjižnice.
+                Za spletno rezervacijo se prijavi. Če še nisi član te knjižnice, lahko po prijavi zaprosiš za članstvo.
               </p>
               <div class="mt-4 flex flex-wrap gap-3">
                 <UButton
@@ -218,7 +212,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
                   icon="i-lucide-log-in"
                   :to="{ path: '/login', query: { redirect: route.fullPath } }"
                 >
-                  Prijava
+                  Prijavi se za rezervacijo
                 </UButton>
                 <UButton
                   size="lg"
@@ -231,19 +225,86 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
               </div>
             </div>
 
-            <!-- Held for you -->
+            <div
+              v-else-if="book.membership === null || book.membership === 'requested'"
+              class="panel"
+              :class="book.availableCopies > 0 ? 'border-mint/60 bg-mint/10' : 'border-ink-700 bg-ink-900/70'"
+            >
+              <p
+                class="font-display text-2xl"
+                :class="book.availableCopies > 0 ? 'text-mint' : 'text-ink-50'"
+              >
+                <template v-if="book.availableCopies > 0">
+                  Na voljo: {{ book.availableCopies }} od {{ book.totalCopies }}.
+                </template>
+                <template v-else>
+                  {{ book.totalCopies ? 'Trenutno ni prostih izvodov.' : 'Ta knjiga nima izvoda za izposojo.' }}
+                </template>
+              </p>
+              <template v-if="book.membership === 'requested'">
+                <p class="mt-2 text-ink-100">
+                  Prošnja za članstvo v knjižnici {{ book.libraryName }} je poslana. Ko jo skrbnik potrdi, si boš knjigo lahko izposodil ali rezerviral.
+                </p>
+                <UButton
+                  class="mt-4"
+                  color="neutral"
+                  variant="soft"
+                  :loading="busy === 'withdraw'"
+                  @click="withdrawRequest"
+                >
+                  Umakni prošnjo
+                </UButton>
+              </template>
+              <template v-else>
+                <p class="mt-2 text-ink-100">
+                  Knjiga je v knjižnici {{ book.libraryName }}. Za izposojo in rezervacijo moraš biti njen član.
+                </p>
+                <UButton
+                  class="mt-4"
+                  size="lg"
+                  icon="i-lucide-user-plus"
+                  @click="asking = true"
+                >
+                  Postani član
+                </UButton>
+              </template>
+              <UModal
+                v-model:open="asking"
+                :title="`Članstvo v knjižnici ${book.libraryName}`"
+                description="Skrbnik ali administrator knjižnice bo prošnjo pregledal. Ko jo potrdi, si knjige iz te knjižnice lahko izposojaš in jih rezerviraš."
+              >
+                <template #footer>
+                  <div class="flex w-full justify-end gap-2">
+                    <UButton
+                      color="neutral"
+                      variant="ghost"
+                      @click="asking = false"
+                    >
+                      Prekliči
+                    </UButton>
+                    <UButton
+                      :loading="busy === 'join'"
+                      icon="i-lucide-send"
+                      @click="joinRequest"
+                    >
+                      Pošlji prošnjo
+                    </UButton>
+                  </div>
+                </template>
+              </UModal>
+            </div>
+
             <div
               v-else-if="myQueue?.status === 'ready'"
               class="panel border-sun bg-sun/10"
             >
               <p class="font-display text-2xl text-sun">
-                Izvod te čaka na polici.
+                Izvod te čaka na prevzem.
               </p>
               <p class="mt-2 text-ink-100">
-                Pridržan je zate do <strong>{{ formatWeekday(myQueue.readyUntil!) }}</strong> ({{ relativeDays(myQueue.readyUntil!) }}).
-                Vzemi ga s police z oznako
+                Pri skrbniku prevzemi izvod
                 <strong class="font-mono">{{ book.copies.find(c => c.heldFor?.reservationId === myQueue!.reservationId)?.label }}</strong>
-                in ga daj skrbniku v izposojo.
+                do <strong>{{ formatWeekday(myQueue.readyUntil!) }}</strong> ({{ relativeDays(myQueue.readyUntil!) }}).
               </p>
               <UButton
                 class="mt-4"
@@ -252,11 +313,10 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
                 :loading="busy === `cancel-${myQueue.reservationId}`"
                 @click="cancel(myQueue.reservationId)"
               >
-                Ne potrebujem več
+                Prekliči rezervacijo
               </UButton>
             </div>
 
-            <!-- On loan to you -->
             <div
               v-else-if="book.myLoan"
               class="panel"
@@ -264,7 +324,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             >
               <p
                 class="font-display text-2xl"
-                :class="daysUntil(book.myLoan.dueAt) < 0 ? 'text-ember' : 'text-white'"
+                :class="daysUntil(book.myLoan.dueAt) < 0 ? 'text-ember' : 'text-ink-50'"
               >
                 {{ daysUntil(book.myLoan.dueAt) < 0 ? 'Rok vračila je potekel.' : 'Knjiga je pri tebi.' }}
               </p>
@@ -292,7 +352,6 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
               </div>
             </div>
 
-            <!-- Waiting in the queue -->
             <div
               v-else-if="myQueue"
               class="panel flex items-center gap-6 border-sky/60 bg-sky/10"
@@ -302,11 +361,11 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
                 aria-hidden="true"
               >{{ myQueue.position }}</span>
               <div>
-                <p class="font-display text-2xl text-white">
+                <p class="font-display text-2xl text-ink-50">
                   Si {{ myQueue.position }}. v čakalni vrsti.
                 </p>
                 <p class="mt-1 text-ink-100">
-                  Ko bo izvod vrnjen in prideš na vrsto, ga skrbnik pridrži zate {{ library?.holdDays ?? '' }} dni.
+                  Ko prideš na vrsto, bo izvod zate pripravljen za prevzem.
                 </p>
                 <UButton
                   class="mt-4"
@@ -320,56 +379,52 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
               </div>
             </div>
 
-            <!-- On the shelf -->
-            <div
-              v-else-if="book.availableCopies > 0"
-              class="panel border-mint/60 bg-mint/10"
-            >
-              <p class="font-display text-2xl text-mint">
-                Na polici {{ book.availableCopies === 1 ? 'je' : 'so' }} {{ book.availableCopies }} od {{ book.totalCopies }}.
-              </p>
-              <p class="mt-2 text-ink-100">
-                Vzemi izvod
-                <strong class="font-mono">{{ book.copies.filter(c => c.status === 'available').map(c => c.label).join(', ') }}</strong>
-                in ga daj skrbniku v izposojo. Rok bo {{ library?.loanDays ?? '' }} dni.
-              </p>
-            </div>
-
-            <!-- Everything is out -->
             <div
               v-else
-              class="panel border-ink-700 bg-ink-900/70"
+              class="panel"
+              :class="book.availableCopies > 0 ? 'border-mint/60 bg-mint/10' : 'border-ink-700 bg-ink-900/70'"
             >
-              <p class="font-display text-2xl text-white">
-                {{ book.totalCopies ? 'Vsi izvodi so izposojeni.' : 'Ta knjiga nima izvoda za izposojo.' }}
-              </p>
-              <p class="mt-2 text-ink-100">
-                <template v-if="book.copies.some(c => c.status === 'on_hold')">
-                  Vrnjen izvod je že pridržan za člana, ki je bil prvi v vrsti<template v-if="book.queueLength">
-                    , za njim {{ plural(book.queueLength, ['čaka', 'čakata', 'čakajo', 'čaka']) }} še {{ book.queueLength }}
-                  </template>.
-                  Postavi se v vrsto in Shelfie ti bo izvod pridržal, ko prideš na vrsto.
-                </template>
-                <template v-else-if="book.queueLength">
-                  V vrsti {{ plural(book.queueLength, ['čaka', 'čakata', 'čakajo', 'čaka']) }} {{ book.queueLength }}. Postavi se v vrsto in Shelfie ti bo izvod pridržal, ko prideš na vrsto.
+              <p
+                class="font-display text-2xl"
+                :class="book.availableCopies > 0 ? 'text-mint' : 'text-ink-50'"
+              >
+                <template v-if="book.availableCopies > 0">
+                  Prosti izvodi <span class="tabular">{{ book.availableCopies }}/{{ book.totalCopies }}</span>
                 </template>
                 <template v-else>
-                  Nihče še ne čaka. Rezerviraj in vrnjen izvod bo pridržan zate.
+                  {{ book.totalCopies ? 'Trenutno ni prostih izvodov.' : 'Ta knjiga nima izvoda za izposojo.' }}
                 </template>
               </p>
-              <div class="mt-4 flex flex-wrap items-center gap-3">
+              <p
+                v-if="!book.reserveBlockedReason"
+                class="mt-2 text-ink-100"
+              >
+                <template v-if="book.availableCopies > 0">
+                  Rezerviraj izvod in ga prevzemi pri skrbniku.
+                </template>
+                <template v-else>
+                  <template v-if="book.queueLength">
+                    V vrsti {{ plural(book.queueLength, ['čaka', 'čakata', 'čakajo', 'čaka']) }} {{ book.queueLength }}.
+                  </template>
+                  Ko prideš na vrsto, bo izvod zate pripravljen za prevzem.
+                </template>
+              </p>
+              <div
+                v-if="book.membership === 'active' && book.totalCopies"
+                class="mt-4 flex flex-wrap items-center gap-3"
+              >
                 <UButton
+                  v-if="!book.reserveBlockedReason"
                   size="lg"
-                  :disabled="!!book.reserveBlockedReason"
                   :loading="busy === 'reserve'"
                   icon="i-lucide-bookmark-plus"
                   @click="reserve"
                 >
-                  Rezerviraj
+                  {{ book.availableCopies > 0 ? 'Rezerviraj za prevzem' : 'Pridruži se čakalni vrsti' }}
                 </UButton>
                 <p
-                  v-if="book.reserveBlockedReason"
-                  class="text-sm text-ink-300"
+                  v-else
+                  class="text-ink-100"
                 >
                   {{ book.reserveBlockedReason }}
                 </p>
@@ -387,7 +442,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             v-if="book.description"
             class="mt-10 max-w-[68ch]"
           >
-            <h2 class="font-display text-xl text-white">
+            <h2 class="font-display text-xl text-ink-50">
               O knjigi
             </h2>
             <p class="mt-3 leading-relaxed whitespace-pre-line text-ink-100">
@@ -395,15 +450,14 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             </p>
           </section>
 
-          <!-- Copies -->
           <section class="mt-10">
             <div class="flex flex-wrap items-end justify-between gap-3">
-              <h2 class="font-display text-xl text-white">
+              <h2 class="font-display text-xl text-ink-50">
                 Izvodi <span class="font-sans text-sm font-medium text-ink-400 tabular">{{ book.copies.length }}</span>
               </h2>
               <form
                 v-if="isCurator"
-                class="flex items-center gap-2"
+                class="flex flex-wrap items-center gap-2"
                 @submit.prevent="addCopy"
               >
                 <UInput
@@ -425,13 +479,13 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
                 </UButton>
               </form>
             </div>
-            <ul class="mt-4 divide-y-2 divide-ink-800 rounded-xl border-2 border-ink-800 bg-ink-900/60">
+            <ul class="mt-4 divide-y divide-ink-800 rounded-xl border border-ink-800 bg-ink-900/60">
               <li
                 v-for="copy in book.copies"
                 :key="copy.id"
                 class="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3"
               >
-                <span class="tabular w-16 font-mono font-medium text-white sm:w-20">{{ copy.label }}</span>
+                <span class="tabular w-16 font-mono font-medium text-ink-50 sm:w-20">{{ copy.label }}</span>
                 <span
                   class="w-fit rounded-md px-2 py-0.5 text-xs font-bold"
                   :class="copyStatusClass[copy.status]"
@@ -475,6 +529,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
                   </UButton>
                   <UDropdownMenu
                     v-if="copyMenu(copy).length"
+                    :modal="false"
                     :items="copyMenu(copy)"
                   >
                     <UButton
@@ -499,25 +554,24 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             </ul>
           </section>
 
-          <!-- Queue -->
           <section
             v-if="book.queue.length"
             class="mt-10"
           >
-            <h2 class="font-display text-xl text-white">
+            <h2 class="font-display text-xl text-ink-50">
               Čakalna vrsta
             </h2>
             <ol class="mt-4 flex flex-wrap gap-3">
               <li
                 v-for="q in book.queue"
                 :key="q.reservationId"
-                class="flex items-center gap-3 rounded-xl border-2 px-4 py-3"
-                :class="q.status === 'ready' ? 'border-sun/70 bg-sun/10' : q.isMe ? 'border-sakura-400 bg-sakura-500/10' : 'border-ink-800 bg-ink-900/60'"
+                class="flex items-center gap-3 rounded-xl border px-4 py-3"
+                :class="q.status === 'ready' ? 'border-sun/70 bg-sun/10' : q.isMe ? 'border-brass-400 bg-brass-500/10' : 'border-ink-800 bg-ink-900/60'"
               >
                 <span
                   v-if="q.status === 'waiting'"
                   class="numeral-outline text-5xl"
-                  :class="q.isMe ? 'text-sakura-400' : 'text-ink-400'"
+                  :class="q.isMe ? 'text-brass-400' : 'text-ink-400'"
                 >{{ q.position }}</span>
                 <UIcon
                   v-else
@@ -525,7 +579,7 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
                   class="size-8 text-sun"
                 />
                 <span class="text-sm">
-                  <span class="block font-bold text-white">{{ q.isMe ? 'Ti' : q.userName ?? 'Član' }}</span>
+                  <span class="block font-bold text-ink-50">{{ q.isMe ? 'Ti' : q.userName ?? 'Član' }}</span>
                   <span class="block text-ink-300">{{ q.status === 'ready' ? `prevzem do ${formatShort(q.readyUntil!)}` : `od ${formatShort(q.createdAt)}` }}</span>
                 </span>
                 <UButton
@@ -542,10 +596,9 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
             </ol>
           </section>
 
-          <!-- Curator tools -->
           <section
             v-if="isCurator"
-            class="mt-12 flex flex-wrap gap-3 border-t-2 border-ink-800 pt-6"
+            class="mt-12 flex flex-wrap gap-3 border-t border-ink-800 pt-6"
           >
             <UButton
               :to="libraryPath(libraryId, `/books/${book.id}/edit`)"
@@ -606,11 +659,21 @@ function copyMenu(copy: CopyDto): DropdownMenuItem[][] {
 </template>
 
 <style scoped>
+@media (max-width:1023px) {
+  .book-layout { grid-template-columns:clamp(74px,25vw,170px) minmax(0,1fr); align-items:start; gap:20px 16px; }
+  .book-details { display:contents; }
+  .book-heading { align-self:center; min-width:0; }
+  .book-heading h1 { font-size:clamp(25px,6.5vw,44px); }
+  .book-heading p { font-size:16px; margin-top:5px; }
+  .book-heading dl { margin-top:10px; gap:4px; font-size:11px; }
+  .book-details > section { grid-column:1/-1; margin-top:0; }
+  .book-stand > :last-child { margin-top:8px; }
+}
 .cover-float { filter: drop-shadow(0 26px 34px rgb(0 0 0 / 0.55)); }
 .meta {
   display: inline-flex; gap: 0.4rem; align-items: center;
-  border: 2px solid var(--color-ink-700); border-radius: 0.5rem; padding: 0.2rem 0.6rem;
+  border: 1px solid var(--color-ink-700); border-radius: 0.5rem; padding: 0.2rem 0.6rem;
   color: var(--color-ink-100); background: color-mix(in oklab, var(--color-ink-950) 60%, transparent);
 }
-.panel { border-width: 2px; border-radius: 1rem; padding: 1.25rem 1.5rem; }
+.panel { border-width: 1px; border-radius: 1rem; padding: 1.25rem 1.5rem; }
 </style>

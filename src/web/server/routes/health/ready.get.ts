@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm'
 
-/** Readiness: the database is reachable. */
 export default defineEventHandler(async (event) => {
   try {
     await useDb().execute(sql`select 1`)

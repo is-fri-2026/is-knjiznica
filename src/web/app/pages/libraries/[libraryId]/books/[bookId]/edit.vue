@@ -39,29 +39,19 @@ async function save(data: BookFormData, form: Form<BookFormData> | null) {
 </script>
 
 <template>
-  <div class="max-w-5xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <UButton
-      :to="libraryPath(libraryId, `/books/${bookId}`)"
-      color="neutral"
-      variant="link"
-      icon="i-lucide-arrow-left"
-      class="-ml-2.5"
-    >
-      {{ book?.title ?? 'Knjiga' }}
-    </UButton>
-    <h1 class="font-display mt-3 text-4xl text-white">
-      Uredi knjigo
-    </h1>
+  <div class="page medium">
+    <PageHead
+      :back="{ to: libraryPath(libraryId, `/books/${bookId}`), label: book?.title ?? 'Knjiga' }"
+      title="Uredi knjigo"
+    />
     <UAlert
       v-if="!isCurator"
-      class="mt-6"
       color="neutral"
       variant="subtle"
       title="Knjige urejajo skrbniki knjižnice."
     />
     <div
       v-else-if="book"
-      class="mt-8"
     >
       <BookForm
         v-model:loading="loading"

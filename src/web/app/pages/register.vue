@@ -24,7 +24,7 @@ async function submit(event: FormSubmitEvent<Schema>) {
   try {
     await $fetch('/api/auth/register', { method: 'POST', body: event.data })
     await refreshSession()
-    await navigateTo('/catalog')
+    await navigateTo('/')
   }
   catch (e) {
     const fieldErrors = toFormErrors(e)
@@ -39,11 +39,11 @@ async function submit(event: FormSubmitEvent<Schema>) {
 
 <template>
   <div>
-    <h1 class="font-display text-4xl leading-tight text-white">
-      Nov račun, nova izkaznica.
+    <h1 class="font-display text-4xl leading-tight text-ink-50">
+      Ustvari račun
     </h1>
     <p class="mt-3 text-ink-300">
-      Z računom se pridružiš knjižnici svojega doma ali kluba, ali pa ustanoviš svojo.
+      Skrbnik te z e-naslovom doda v knjižnico. Lahko tudi ustanoviš svojo.
     </p>
 
     <UForm
@@ -111,7 +111,7 @@ async function submit(event: FormSubmitEvent<Schema>) {
       Račun že imaš?
       <NuxtLink
         to="/login"
-        class="font-bold text-sakura-400 underline hover:text-sakura-300"
+        class="font-bold text-brass-400 underline hover:text-brass-300"
       >
         Prijavi se
       </NuxtLink>

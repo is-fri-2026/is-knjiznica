@@ -1,51 +1,35 @@
 <script setup lang="ts">
-/** App shell: left rail on desktop, top bar + slide-over rail on phones. */
-const open = ref(false)
-const { library } = useLibrary()
-const route = useRoute()
-watch(() => route.fullPath, () => (open.value = false))
+const { loggedIn } = useUserSession()
 </script>
 
 <template>
-  <div class="min-h-dvh bg-ink-950 lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
-    <aside class="sticky top-0 hidden h-dvh border-r-2 border-ink-800 lg:block">
-      <AppRail />
-    </aside>
-
-    <header class="sticky top-0 z-30 flex items-center gap-3 border-b-2 border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur lg:hidden">
-      <UButton
-        icon="i-lucide-menu"
-        color="neutral"
-        variant="ghost"
-        aria-label="Odpri meni"
-        @click="open = true"
-      />
-      <NuxtLink
-        to="/catalog"
-        class="flex items-center gap-2"
-        aria-label="Shelfie"
-      >
-        <ShelfieMark class="size-8" />
-      </NuxtLink>
-      <p class="min-w-0 flex-1 truncate font-bold text-white">
-        {{ library?.name ?? 'Shelfie' }}
-      </p>
-    </header>
-
-    <USlideover
-      v-model:open="open"
-      side="left"
-      :ui="{ content: 'max-w-[300px] bg-ink-900' }"
-      title="Meni"
-      description="Navigacija po knjižnici"
+  <div class="library-shell">
+    <a
+      href="#main"
+      class="skip"
+    >Preskoči na vsebino</a>
+    <AppMasthead />
+    <LibraryTools v-if="loggedIn" />
+    <main
+      id="main"
+      tabindex="-1"
+      class="page-width inner-page"
     >
-      <template #content>
-        <AppRail @navigate="open = false" />
-      </template>
-    </USlideover>
-
-    <main class="relative min-w-0">
       <slot />
     </main>
+    <ToTop />
+    <footer class="footer page-width">
+      <span>Shelfie</span>
+      <NuxtLink to="/docs">API dokumentacija</NuxtLink>
+    </footer>
   </div>
 </template>
+
+<style scoped>
+.library-shell { display:flex; flex-direction:column; min-height:var(--screen); background:radial-gradient(ellipse at 50% 0%,#232b55 0%,#121833 55%,#0b0f24 100%); }
+.skip { position:fixed; z-index:100; top:4px; left:4px; padding:10px; background:#f7d99d; color:#121833; transform:translateY(-160%); }
+.skip:focus { transform:none; }
+main { flex:1; outline:none; }
+.footer { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:21px clamp(16px,4.2vw,72px); border-top:1px solid #2c3157; color:#a9a3c0; font-size:12px; }
+.footer span { font:700 18px var(--font-crest); color:#e6c27a; }
+</style>

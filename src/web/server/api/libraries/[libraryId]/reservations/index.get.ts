@@ -9,7 +9,6 @@ const query = paginationQuery.extend({
   filter: z.enum(['open', 'closed', 'all']).default('open'),
 })
 
-/** Story 5: my reservations with queue positions, or every open reservation (curators). */
 export default defineEventHandler(async (event) => {
   const { libraryId, user, access } = await libraryContext(event)
   const q = queryValid(event, query)

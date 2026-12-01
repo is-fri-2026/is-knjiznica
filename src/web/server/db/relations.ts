@@ -1,7 +1,6 @@
 import { defineRelations } from 'drizzle-orm'
 import * as schema from './schema'
 
-// Relational Queries v2: all relations are declared here.
 export const relations = defineRelations(schema, r => ({
   users: {
     memberships: r.many.memberships(),

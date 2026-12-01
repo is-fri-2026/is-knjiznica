@@ -1,12 +1,12 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import type { LibraryDetailDto, LibrarySummaryDto, MemberDto } from '#shared/types/dto'
+import type { LibraryDetailDto, LibrarySummaryDto, MemberDto, MembershipRequestDto } from '#shared/types/dto'
 import type { LibraryAccess } from '#shared/utils/abilities'
 import { hasRole, type LibraryRole } from '#shared/utils/roles'
-import { libraries, loans, memberships, reservations, users } from '../db/schema'
+import { libraries, loans, membershipRequests, memberships, reservations, users } from '../db/schema'
 import type { LibraryRow, MembershipRow } from '../db/schema'
 import { conflict, notFound } from '../utils/problem'
 import { type AnyDb, iso, isoOrNull } from './common'
-import { releaseCopy } from './circulation'
+import { lockCirculationLibrary, releaseCopy } from './circulation'
 
 export interface LibraryInput {
   name: string
@@ -18,7 +18,6 @@ export interface LibraryInput {
   holdDays?: number
 }
 
-/** `Šahovski klub Trdnjava` → `sahovski-klub-trdnjava`. */
 export function slugify(name: string) {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'knjiznica'
@@ -40,6 +39,7 @@ function summary(row: LibraryRow, m: MembershipRow, counts: Record<string, unkno
     myActiveLoans: Number(counts.myActiveLoans ?? 0),
     myOverdueLoans: Number(counts.myOverdueLoans ?? 0),
     myReadyReservations: Number(counts.myReadyReservations ?? 0),
+    pendingRequests: m.status === 'active' && hasRole(m.role, 'curator') ? Number(counts.pendingRequests ?? 0) : 0,
   }
 }
 
@@ -49,9 +49,9 @@ const countColumns = (userId: number) => ({
   myActiveLoans: sql<number>`(select count(*)::int from loans l where l.library_id = ${libraries.id} and l.user_id = ${userId} and l.returned_at is null)`,
   myOverdueLoans: sql<number>`(select count(*)::int from loans l where l.library_id = ${libraries.id} and l.user_id = ${userId} and l.returned_at is null and l.due_at < now())`,
   myReadyReservations: sql<number>`(select count(*)::int from reservations r where r.library_id = ${libraries.id} and r.user_id = ${userId} and r.status = 'ready')`,
+  pendingRequests: sql<number>`(select count(*)::int from membership_requests mr where mr.library_id = ${libraries.id})`,
 })
 
-/** Libraries the user belongs to, with their role and personal counters. */
 export async function listMyLibraries(db: AnyDb, userId: number): Promise<LibrarySummaryDto[]> {
   const rows = await db.select({ library: libraries, m: memberships, ...countColumns(userId) })
     .from(memberships).innerJoin(libraries, eq(libraries.id, memberships.libraryId))
@@ -85,7 +85,7 @@ export async function getLibraryDetail(db: AnyDb, libraryId: number, userId: num
   }
 }
 
-/** Any user may create a library and becomes its admin (one transaction, trigger `library_has_admin`). */
+/** Insert the library and its first admin together so the deferred trigger sees both. */
 export async function createLibrary(db: AnyDb, userId: number, input: LibraryInput) {
   const { slug, ...rest } = input
   return db.transaction(async (tx) => {
@@ -108,10 +108,6 @@ export async function updateLibrary(db: AnyDb, libraryId: number, input: Partial
 export async function deleteLibrary(db: AnyDb, libraryId: number) {
   await db.delete(libraries).where(eq(libraries.id, libraryId))
 }
-
-// ---------------------------------------------------------------------------
-// Members
-// ---------------------------------------------------------------------------
 
 export async function listMembers(db: AnyDb, libraryId: number): Promise<MemberDto[]> {
   const rows = await db.select({
@@ -144,7 +140,6 @@ export async function getMembership(db: AnyDb, libraryId: number, userId: number
   return m
 }
 
-/** Admin adds an existing account by e-mail. */
 export async function addMember(db: AnyDb, libraryId: number, email: string, role: LibraryRole) {
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email.trim().toLowerCase())).limit(1)
   if (!user) throw notFound('Uporabnika s tem e-naslovom ni. Naj se najprej registrira v Shelfie.')
@@ -160,23 +155,63 @@ export async function changeRole(db: AnyDb, libraryId: number, userId: number, r
 }
 
 export async function setBlocked(db: AnyDb, libraryId: number, userId: number, blocked: boolean, reason?: string | null) {
-  await db.update(memberships)
-    .set(blocked
-      ? { status: 'blocked', blockedAt: new Date(), blockedReason: reason?.trim() || null }
-      : { status: 'active', blockedAt: null, blockedReason: null })
-    .where(and(eq(memberships.libraryId, libraryId), eq(memberships.userId, userId)))
+  await db.transaction(async (tx) => {
+    await lockCirculationLibrary(tx, libraryId)
+    await tx.update(memberships)
+      .set(blocked
+        ? { status: 'blocked', blockedAt: new Date(), blockedReason: reason?.trim() || null }
+        : { status: 'active', blockedAt: null, blockedReason: null })
+      .where(and(eq(memberships.libraryId, libraryId), eq(memberships.userId, userId)))
+  })
 }
 
 /** Remove a member (admin) or leave (self). Refused while they still hold books. */
 export async function removeMember(db: AnyDb, libraryId: number, userId: number) {
-  const active = await db.$count(loans, and(eq(loans.libraryId, libraryId), eq(loans.userId, userId), isNull(loans.returnedAt)))
-  if (active > 0) throw conflict('Član ima še izposojene knjige; najprej jih mora vrniti.')
   await db.transaction(async (tx) => {
-    const [library] = await tx.select().from(libraries).where(eq(libraries.id, libraryId)).limit(1)
+    const library = await lockCirculationLibrary(tx, libraryId)
+    const active = await tx.$count(loans, and(eq(loans.libraryId, libraryId), eq(loans.userId, userId), isNull(loans.returnedAt)))
+    if (active > 0) throw conflict('Član ima še izposojene knjige; najprej jih mora vrniti.')
     const open = await tx.update(reservations).set({ status: 'cancelled', closedAt: new Date() })
       .where(and(eq(reservations.libraryId, libraryId), eq(reservations.userId, userId), inArray(reservations.status, ['waiting', 'ready'])))
       .returning({ copyId: reservations.copyId })
-    for (const r of open) if (r.copyId) await releaseCopy(tx, library!, r.copyId)
+    for (const r of open) if (r.copyId) await releaseCopy(tx, library, r.copyId)
     await tx.delete(memberships).where(and(eq(memberships.libraryId, libraryId), eq(memberships.userId, userId)))
   })
+}
+
+export async function requestMembership(db: AnyDb, libraryId: number, userId: number) {
+  const [library] = await db.select({ id: libraries.id }).from(libraries).where(eq(libraries.id, libraryId)).limit(1)
+  if (!library) throw notFound('Te knjižnice ni.')
+  const member = await db.$count(memberships, and(eq(memberships.libraryId, libraryId), eq(memberships.userId, userId)))
+  if (member) throw conflict('Že si član te knjižnice.')
+  const [row] = await db.insert(membershipRequests).values({ libraryId, userId }).onConflictDoNothing().returning()
+  if (!row) throw conflict('Prošnjo za članstvo si že poslal; počakaj na skrbnika.')
+  return { libraryId, userId, requestedAt: iso(row.requestedAt) }
+}
+
+export async function hasMembershipRequest(db: AnyDb, libraryId: number, userId: number) {
+  return (await db.$count(membershipRequests, and(eq(membershipRequests.libraryId, libraryId), eq(membershipRequests.userId, userId)))) > 0
+}
+
+export async function listMembershipRequests(db: AnyDb, libraryId: number): Promise<MembershipRequestDto[]> {
+  const rows = await db.select({ r: membershipRequests, name: users.name, email: users.email })
+    .from(membershipRequests).innerJoin(users, eq(users.id, membershipRequests.userId))
+    .where(eq(membershipRequests.libraryId, libraryId)).orderBy(asc(membershipRequests.requestedAt), asc(users.name))
+  return rows.map(({ r, name, email }) => ({ userId: r.userId, name, email, requestedAt: iso(r.requestedAt) }))
+}
+
+export async function approveMembershipRequest(db: AnyDb, libraryId: number, userId: number) {
+  return db.transaction(async (tx) => {
+    const [request] = await tx.delete(membershipRequests)
+      .where(and(eq(membershipRequests.libraryId, libraryId), eq(membershipRequests.userId, userId))).returning()
+    if (!request) throw notFound('Te prošnje za članstvo ni (več).')
+    await tx.insert(memberships).values({ libraryId, userId, role: 'member' }).onConflictDoNothing()
+    return { userId }
+  })
+}
+
+export async function deleteMembershipRequest(db: AnyDb, libraryId: number, userId: number) {
+  const [request] = await db.delete(membershipRequests)
+    .where(and(eq(membershipRequests.libraryId, libraryId), eq(membershipRequests.userId, userId))).returning()
+  if (!request) throw notFound('Te prošnje za članstvo ni (več).')
 }

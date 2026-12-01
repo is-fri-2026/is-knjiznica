@@ -7,11 +7,6 @@ import { renewBlockedReason } from './circulation'
 
 export type LoanFilter = 'active' | 'overdue' | 'returned' | 'all'
 
-/**
- * Story 4 + 7: loans of one member or of the whole library (curators).
- * `scope` may also be several libraries (a member's loans everywhere); each loan
- * is judged by the rules of its own library.
- */
 export async function listLoans(db: AnyDb, scope: LibraryScope, opts: { userId?: number, loanId?: number, filter: LoanFilter, limit: number, offset: number }) {
   const now = new Date()
   const conditions: SQL[] = [inLibraries(loans.libraryId, scope)]
@@ -73,7 +68,6 @@ export async function getLoanDto(db: AnyDb, libraryId: number, loanId: number) {
 
 export type ReservationFilter = 'open' | 'closed' | 'all'
 
-/** Story 5: a member's reservations (with queue position) or all open ones (curators). */
 export async function listReservations(db: AnyDb, scope: LibraryScope, opts: { userId?: number, filter: ReservationFilter, limit: number, offset: number }) {
   const conditions: SQL[] = [inLibraries(reservations.libraryId, scope)]
   if (opts.userId !== undefined) conditions.push(eq(reservations.userId, opts.userId))

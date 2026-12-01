@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { MAX_PAGE_SIZE, paginationQuery } from '#shared/utils/pagination'
 
 describe('paginationQuery', () => {
-  it('defaults to the first page of 20', () => {
-    expect(paginationQuery.parse({})).toEqual({ page: 1, pageSize: 20 })
+  it('defaults to the first page of 24', () => {
+    expect(paginationQuery.parse({})).toEqual({ page: 1, pageSize: 24 })
   })
 
   it('coerces query-string numbers', () => {

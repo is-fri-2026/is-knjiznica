@@ -4,7 +4,6 @@ import { updateBook } from '../../../../../services/catalog'
 
 const body = z.object(bookFields).partial()
 
-/** Story 2: edit a book. */
 export default defineEventHandler(async (event) => {
   const { libraryId, bookId } = routeIds(event, 'bookId')
   const { access } = await requireLibraryAccess(event, libraryId)

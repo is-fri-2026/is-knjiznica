@@ -28,7 +28,6 @@ async function save(data: LibraryFormData, form: Form<LibraryFormData> | null) {
   }
 }
 
-// --- danger zone
 const confirmName = ref('')
 const deleting = ref(false)
 async function deleteLibrary() {
@@ -66,16 +65,15 @@ async function leave() {
 </script>
 
 <template>
-  <div class="max-w-3xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <h1 class="font-display text-4xl text-white sm:text-5xl">
-      {{ isAdmin ? 'Nastavitve knjižnice' : 'O knjižnici' }}
-    </h1>
+  <div class="page narrow">
+    <PageHead
+      :title="isAdmin ? 'Nastavitve knjižnice' : 'O knjižnici'"
+      :eyebrow="library?.name"
+      :lead="isAdmin ? 'Ime, opis in pravila izposoje. Nova pravila veljajo za nove izposoje in podaljšanja.' : undefined"
+    />
 
     <template v-if="library">
-      <div
-        v-if="isAdmin"
-        class="mt-8"
-      >
+      <div v-if="isAdmin">
         <LibraryForm
           v-model:loading="saving"
           :initial="{ name: library.name, description: library.description, loanDays: library.loanDays, maxLoans: library.maxLoans, maxRenewals: library.maxRenewals, holdDays: library.holdDays }"
@@ -84,7 +82,7 @@ async function leave() {
         />
       </div>
       <template v-else>
-        <p class="mt-3 text-xl text-ink-100">
+        <p class="text-xl text-ink-100">
           {{ library.name }}
         </p>
         <p
@@ -112,7 +110,7 @@ async function leave() {
         </p>
       </template>
 
-      <section class="mt-14 rounded-2xl border-2 border-ember/40 p-6">
+      <section class="page-section rounded-[var(--panel-radius)] border border-ember/40 p-6">
         <h2 class="font-display text-xl text-ember">
           {{ isAdmin ? 'Izbriši knjižnico' : 'Zapusti knjižnico' }}
         </h2>
@@ -157,7 +155,7 @@ async function leave() {
 </template>
 
 <style scoped>
-.rule { border: 2px solid var(--color-ink-800); border-radius: 1rem; padding: 1rem 1.25rem; background: color-mix(in oklab, var(--color-ink-900) 60%, transparent); }
+.rule { border: 1px solid var(--color-ink-800); border-radius: 1rem; padding: 1rem 1.25rem; background: color-mix(in oklab, var(--color-ink-900) 60%, transparent); }
 .rule dt { font-size: 0.875rem; color: var(--color-ink-300); }
 .rule dd { margin-top: 0.25rem; font-family: var(--font-display); font-size: 1.75rem; color: #fff; }
 </style>

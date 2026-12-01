@@ -13,7 +13,6 @@ const { data, refresh, status } = useApi<Page<LoanDto>>(() => `${base.value}/loa
 const { data: members, refresh: refreshMembers } = useApi<MemberDto[]>(() => `${base.value}/members`, { immediate: isCurator.value, watch: [isCurator] })
 const memberById = computed(() => new Map((members.value ?? []).map(m => [m.userId, m])))
 
-// Group by member: a curator chases people, not loans.
 const groups = computed(() => {
   const map = new Map<number, { user: LoanDto['user'], loans: LoanDto[], worst: number }>()
   for (const l of data.value?.items ?? []) {
@@ -52,17 +51,14 @@ function mailto(g: { user: LoanDto['user'], loans: LoanDto[] }) {
 </script>
 
 <template>
-  <div class="px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-    <h1 class="font-display text-4xl text-white sm:text-5xl">
-      Zamude
-    </h1>
-    <p class="mt-3 max-w-2xl text-ink-300">
-      Člani z zamudo si ne morejo izposoditi novih knjig, dokler ne vrnejo. Ponavljajoče zamudnike lahko blokiraš.
-    </p>
+  <div class="page">
+    <PageHead
+      title="Zamude"
+      lead="Člani z zamudo si ne morejo izposoditi novih knjig, dokler ne vrnejo. Ponavljajoče zamudnike lahko blokiraš."
+    />
 
     <UAlert
       v-if="!isCurator"
-      class="mt-6"
       color="neutral"
       variant="subtle"
       title="Zamude vidijo skrbniki knjižnice."
@@ -71,25 +67,25 @@ function mailto(g: { user: LoanDto['user'], loans: LoanDto[] }) {
     <template v-else>
       <div
         v-if="status === 'pending' && !data"
-        class="mt-8 space-y-3"
+        class="space-y-3"
       >
         <USkeleton
           v-for="i in 2"
           :key="i"
-          class="h-32 rounded-2xl"
+          class="h-32 rounded-[var(--panel-radius)]"
         />
       </div>
 
       <div
         v-else-if="!groups.length"
-        class="mt-10 flex max-w-xl items-center gap-5 rounded-2xl border-2 border-mint/50 bg-mint/10 p-6"
+        class="flex max-w-xl items-center gap-5 rounded-[var(--panel-radius)] border border-mint/50 bg-mint/10 p-6"
       >
         <UIcon
           name="i-lucide-party-popper"
           class="size-10 shrink-0 text-mint"
         />
         <div>
-          <p class="font-display text-xl text-white">
+          <p class="font-display text-xl text-ink-50">
             Nihče ne zamuja.
           </p>
           <p class="mt-1 text-ink-200">
@@ -100,20 +96,20 @@ function mailto(g: { user: LoanDto['user'], loans: LoanDto[] }) {
 
       <ul
         v-else
-        class="mt-8 space-y-5"
+        class="space-y-5"
       >
         <li
           v-for="g in groups"
           :key="g.user.id"
-          class="overflow-hidden rounded-2xl border-2 border-ember/50 bg-ink-900/70"
+          class="overflow-hidden rounded-[var(--panel-radius)] border border-ember/50 bg-ink-900/70"
         >
-          <div class="flex flex-wrap items-center gap-4 border-b-2 border-ink-800 px-5 py-4">
+          <div class="flex flex-wrap items-center gap-4 border-b border-ink-800 px-5 py-4">
             <span
               class="numeral-outline text-6xl text-ember"
               :aria-label="`${g.worst} dni zamude`"
             >{{ g.worst }}</span>
             <div class="min-w-0 flex-1">
-              <p class="font-display text-xl text-white">
+              <p class="font-display text-xl text-ink-50">
                 {{ g.user.name }}
               </p>
               <p class="text-sm text-ink-300">
@@ -161,16 +157,16 @@ function mailto(g: { user: LoanDto['user'], loans: LoanDto[] }) {
               </template>
             </div>
           </div>
-          <ul class="divide-y-2 divide-ink-800">
+          <ul class="divide-y divide-ink-800">
             <li
               v-for="l in g.loans"
               :key="l.id"
               class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
             >
-              <span class="tabular w-16 font-mono font-medium text-white">{{ l.copyLabel }}</span>
+              <span class="tabular w-16 font-mono font-medium text-ink-50">{{ l.copyLabel }}</span>
               <NuxtLink
                 :to="libraryPath(libraryId, `/books/${l.book.id}`)"
-                class="min-w-0 flex-1 font-bold text-white hover:text-sakura-300"
+                class="min-w-0 flex-1 font-bold text-ink-50 hover:text-brass-300"
               >{{ l.book.title }}</NuxtLink>
               <span class="tabular text-sm text-ember">rok {{ formatShort(l.dueAt) }} · {{ l.daysOverdue }} d</span>
               <UButton

@@ -8,7 +8,6 @@ const body = z.object({
   role: z.enum(libraryRoles).default('member'),
 })
 
-/** Story 8: admin adds an existing account to the library. */
 export default defineEventHandler(async (event) => {
   const { libraryId, access } = await libraryContext(event)
   await authorize(event, manageMembers, access)

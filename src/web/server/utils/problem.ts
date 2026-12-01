@@ -13,10 +13,6 @@ const titles: Record<number, string> = {
 
 type ProblemOptions = Partial<Omit<ProblemDetails, 'status'>>
 
-/**
- * Creates an error that the server error handler turns into an
- * `application/problem+json` response. Throw it from handlers and services.
- */
 export function problem(status: number, options: ProblemOptions = {}) {
   const title = options.title ?? titles[status] ?? 'Error'
   const body: ProblemDetails = { type: 'about:blank', ...options, title, status }
@@ -28,5 +24,4 @@ export const badRequest = (detail?: string, errors?: Record<string, string[]>) =
 export const unauthorized = (detail = 'Za to se moraš prijaviti.') => problem(401, { detail })
 export const forbidden = (detail = 'Tega ne smeš narediti.') => problem(403, { detail })
 export const notFound = (detail = 'Tega ni (več).') => problem(404, { detail })
-/** For business-rule violations, e.g. "member already has this book". */
 export const conflict = (detail: string, type?: string) => problem(409, { detail, type })

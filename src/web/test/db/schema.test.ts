@@ -12,7 +12,6 @@ beforeAll(async () => {
 
 const day = 24 * 60 * 60 * 1000
 
-/** Runs `fn` in a transaction that is always rolled back, so tests don't affect each other. */
 async function inRollback(fn: (tx: Parameters<Parameters<Seeded['db']['transaction']>[0]>[0]) => Promise<void>) {
   const rollback = new Error('rollback')
   await t.db.transaction(async (tx) => {
@@ -67,7 +66,6 @@ describe('constraints', () => {
     const dom = t.libraries.dom.id
     expect((await pgError(t.db.insert(books).values({ libraryId: dom, isbn: '9780262046305', title: 'Dup', authors: 'X' }))).constraint).toBe('books_library_isbn_unique')
     expect((await pgError(t.db.insert(books).values({ libraryId: dom, isbn: '978-0262046305', title: 'Dashes', authors: 'X' }))).constraint).toBe('books_isbn_format')
-    // The same ISBN in another library is fine.
     await inRollback(async (tx) => {
       await tx.insert(books).values({ libraryId: t.libraries.klub.id, isbn: '9780262046305', title: 'CLRS', authors: 'X' })
     })
@@ -113,7 +111,7 @@ describe('constraints', () => {
   })
 
   it('refuses to delete a copy with loan history', async () => {
-    const copy = t.copies['D-020']! // available, one returned loan
+    const copy = t.copies['D-020']!
     expect((await pgError(t.db.delete(copies).where(eq(copies.id, copy.id)))).constraint).toBe('loans_copy_fk')
   })
 })
@@ -183,7 +181,7 @@ describe('rule triggers', () => {
   })
 
   it('lets only the reserving member pick up a held copy', async () => {
-    const held = t.copies['D-030']! // held for Cene
+    const held = t.copies['D-030']!
     const due = new Date(Date.now() + 21 * day)
     const other = await pgError(t.db.insert(loans).values({ libraryId: held.libraryId, copyId: held.id, userId: t.users.eva.id, dueAt: due }))
     expect(other.constraint).toBe('loan_copy_available')

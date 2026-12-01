@@ -7,7 +7,6 @@ const body = z.object({
   password: z.string().min(8, 'Geslo mora imeti vsaj 8 znakov.').max(200),
 })
 
-/** Creates an account and signs it in (web session cookie). */
 export default defineEventHandler(async (event) => {
   const input = await readValid(event, body)
   const [user] = await useDb().insert(users)

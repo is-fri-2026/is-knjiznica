@@ -6,7 +6,6 @@ const body = z.object({
   password: z.string().min(1),
 })
 
-/** Bearer access token for the mobile app and the agent. */
 export default defineEventHandler(async (event) => {
   const user = await verifyCredentials(await readValid(event, body))
   const { jwt } = useRuntimeConfig()

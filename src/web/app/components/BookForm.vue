@@ -2,14 +2,15 @@
 import type { Form, FormSubmitEvent } from '@nuxt/ui'
 import { bookFormSchema, type BookFormData } from '~/utils/schemas'
 
-/** Add or edit a book; the generated cover updates as you type. */
 const props = defineProps<{
   initial?: Partial<BookFormData> & { id?: number }
   genres: string[]
   withCopies?: boolean
   submitLabel: string
 }>()
-const emit = defineEmits<{ submit: [data: BookFormData, form: Form<BookFormData> | null] }>()
+const emit = defineEmits<{
+  submit: [data: BookFormData, form: Form<BookFormData> | null]
+}>()
 const loading = defineModel<boolean>('loading', { default: false })
 
 const fields = reactive({
@@ -18,19 +19,30 @@ const fields = reactive({
   isbn: props.initial?.isbn ?? '',
   genre: props.initial?.genre ?? '',
   language: props.initial?.language ?? 'sl',
-  publishedYear: props.initial?.publishedYear ?? null as number | null,
+  publishedYear: props.initial?.publishedYear ?? (null as number | null),
   description: props.initial?.description ?? '',
   coverUrl: props.initial?.coverUrl ?? '',
   copyLabels: [] as string[],
 })
-const cover = computed({ get: () => fields.coverUrl, set: (v: string) => (fields.coverUrl = v) })
-const labels = computed({ get: () => fields.copyLabels, set: (v: string[]) => (fields.copyLabels = v) })
+const cover = computed({
+  get: () => fields.coverUrl,
+  set: (v: string) => (fields.coverUrl = v),
+})
+const labels = computed({
+  get: () => fields.copyLabels,
+  set: (v: string[]) => (fields.copyLabels = v),
+})
 const form = useTemplateRef<Form<BookFormData>>('form')
 
 const languageItems = [
-  { label: 'slovenščina', value: 'sl' }, { label: 'angleščina', value: 'en' }, { label: 'nemščina', value: 'de' },
-  { label: 'hrvaščina', value: 'hr' }, { label: 'srbščina', value: 'sr' }, { label: 'italijanščina', value: 'it' },
-  { label: 'francoščina', value: 'fr' }, { label: 'španščina', value: 'es' },
+  { label: 'slovenščina', value: 'sl' },
+  { label: 'angleščina', value: 'en' },
+  { label: 'nemščina', value: 'de' },
+  { label: 'hrvaščina', value: 'hr' },
+  { label: 'srbščina', value: 'sr' },
+  { label: 'italijanščina', value: 'it' },
+  { label: 'francoščina', value: 'fr' },
+  { label: 'španščina', value: 'es' },
 ]
 
 const preview = computed(() => ({
@@ -42,7 +54,16 @@ const preview = computed(() => ({
 }))
 
 function onSubmit(event: FormSubmitEvent<BookFormData>) {
-  emit('submit', { ...event.data, copyLabels: fields.copyLabels.map(l => l.trim().toUpperCase()).filter(Boolean) }, form.value)
+  emit(
+    'submit',
+    {
+      ...event.data,
+      copyLabels: fields.copyLabels
+        .map(l => l.trim().toUpperCase())
+        .filter(Boolean),
+    },
+    form.value,
+  )
 }
 </script>
 
@@ -126,6 +147,7 @@ function onSubmit(event: FormSubmitEvent<BookFormData>) {
           <USelect
             v-model="fields.language"
             :items="languageItems"
+            :content="{ bodyLock: false }"
             size="lg"
             class="w-full"
           />
